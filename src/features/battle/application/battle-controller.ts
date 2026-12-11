@@ -108,7 +108,7 @@ export function updateCharacterInStrategy(
 }
 
 /**
- * 於謀略階段調整戰鬥設定（例如尚未定案之傷害、EP 消耗、RP 增減、招式 MP 等測試參數）。
+ * 於謀略階段調整戰鬥設定（例如傷害、EP 消耗、RP 增減、招式 MP 等戰鬥參數）。
  */
 export function updateBattleConfigInStrategy(
   state: BattleState,

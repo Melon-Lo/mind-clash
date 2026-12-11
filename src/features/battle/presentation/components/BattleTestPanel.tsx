@@ -293,7 +293,7 @@ export function BattleTestPanel() {
             <span className={BADGE_SUCCESS_CLASS}>勝者：{names[battleState.outcome.winner]}</span>
           )}
           {battleState.outcome.status === 'undecided' && (
-            <span className={BADGE_WARN_CLASS}>尚未定案（雙方同時 HP 歸零）</span>
+            <span className={BADGE_WARN_CLASS}>勝負未定（雙方同時 HP 歸零）</span>
           )}
           <button type="button" className={BTN_CLASS} onClick={handleResetAllDefaults}>
             回復全部預設值
@@ -432,8 +432,8 @@ export function BattleTestPanel() {
                 </span>
               ) : (
                 <span>
-                  結果狀態為 <strong>Undecided（尚未定案）</strong>
-                  ：雙方在同一次指令結算後同時 HP 歸零，已停止後續指令並保留未定狀態。
+                  結果狀態為 <strong>勝負未定（平手）</strong>
+                  ：雙方在同一次指令結算後同時 HP 歸零，已停止後續指令。
                 </span>
               )}
             </div>

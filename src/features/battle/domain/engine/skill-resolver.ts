@@ -182,7 +182,7 @@ export function evaluateSkillSuccess(reservation: SkillReservation): {
 }
 
 /**
- * 執行招式成功後的效果介面（目前效果尚未定案，回傳設定清單作為擴充點，不自行發明未確認效果）。
+ * 取得招式成功後應套用的效果設定清單，交由戰鬥引擎於結算階段執行。
  */
 export function resolveSkillEffects(skill: Skill | undefined): readonly SkillEffectConfig[] {
   if (!skill) {

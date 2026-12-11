@@ -1,14 +1,16 @@
 import type { CommandType } from './command.ts';
 
 /**
- * 尚未定案的招式效果佔位結構（見規格第八節與第十八節）。
- * 未來定案後可透過 Discriminated Union 擴充具體招式效果型別，不需改動引擎架構。
+ * 無額外數值效果的招式效果佔位結構（僅記錄備註說明）。
  */
 export interface UnconfiguredSkillEffect {
   readonly type: 'unconfigured';
   readonly note?: string;
 }
 
+/**
+ * 招式成功發動後對對手造成額外 HP 傷害的效果設定。
+ */
 export interface BonusDamageSkillEffect {
   readonly type: 'bonus_damage';
   readonly amount: number;

@@ -176,8 +176,8 @@ describe('battle-engine', () => {
     expect(ev0A.after.rp).toBe(0);
     expect(ev0A.damageTaken.rpAtStepStart).toBe(5);
     expect(ev0A.damageTaken.rpZeroMultiplierApplied).toBe(false);
-    expect(ev0A.damageTaken.finalDamage).toBe(20);
-    expect(step0.state.fighters.playerA.hp).toBe(80);
+    expect(ev0A.damageTaken.finalDamage).toBe(50);
+    expect(step0.state.fighters.playerA.hp).toBe(50);
 
     const step1 = resolveNextCommand(step0.state);
     const ev1A = step1.lastEvent!.fighters.playerA;
@@ -185,7 +185,7 @@ describe('battle-engine', () => {
     expect(ev1A.damageTaken.rpAtStepStart).toBe(0);
     expect(ev1A.damageTaken.rpZeroMultiplierApplied).toBe(true);
     expect(ev1A.damageTaken.finalDamage).toBe(30);
-    expect(step1.state.fighters.playerA.hp).toBe(50);
+    expect(step1.state.fighters.playerA.hp).toBe(20);
   });
 
   it('does not falsely trigger same-attribute RP=0 damage in the very step where RP drops to 0, but DOES trigger on the next same-attribute step', () => {

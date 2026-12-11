@@ -13,23 +13,21 @@ export const MIN_REQUIRED_COMMAND_SLOTS = 6;
 export type AttributeAdvantageMap = Readonly<Record<AttributeType, AttributeType>>;
 
 /**
- * 傷害計算參數設定。
- * 未定案數值由設定檔集中提供，核心引擎不寫死假設數值。
+ * 傷害計算參數設定，由設定檔集中提供以維持引擎與數值分離。
  */
 export interface DamageConfig {
-  /** 各屬性攻擊的基礎傷害（尚未定案，由 config 集中管理） */
+  /** 各屬性攻擊額外加成的基礎傷害 */
   readonly baseAttackDamage: Readonly<Record<AttributeType, number>>;
   /**
-   * Defend vs Break 時，以破防方通用攻擊力（generalAtk）計算破防傷害的倍率
-   * （不使用獨立的破防基礎傷害數值；確切高於一般攻擊的倍率尚未定案，由 config 集中管理）
+   * Defend vs Break 時，以「通用攻擊力 + 三屬性攻擊力」計算破防傷害的倍率
    */
   readonly defendVsBreakGeneralAtkMultiplier: number;
-  /** 當角色於本次指令開始時 RP 為 0，受到 HP 傷害的倍率（已確認為 1.5，搭配 Math.ceil） */
+  /** 當角色於本次指令開始時 RP 為 0 時，受到 HP 傷害的倍率（搭配 Math.ceil 無條件進位） */
   readonly rpZeroDamageMultiplier: number;
 }
 
 /**
- * 各種指令互動下的 RP 增減量設定（尚未定案數值集中於此）。
+ * 各種指令互動下的 RP 增減量設定。
  * 欄位均以「正數變化量（幅度）」表達，由引擎依規則決定扣除或增加。
  */
 export interface RpInteractionConfig {
@@ -44,14 +42,14 @@ export interface RpInteractionConfig {
 }
 
 /**
- * EP 預留消耗與互動回復設定（尚未定案數值集中於此）。
+ * EP 預留消耗與互動回復設定。
  */
 export interface EpInteractionConfig {
   /** 各指令在謀略階段預留、交鋒階段執行時實際扣除的 EP 消耗量 */
   readonly commandCost: Readonly<Record<CommandType, number>>;
-  /** 攻擊成功時回復的 EP 量（尚未定案） */
+  /** 攻擊成功時回復的 EP 量 */
   readonly attackSuccessRecovery: number;
-  /** Defend vs Break 破防方獲得的大量 EP 數量（尚未定案） */
+  /** Defend vs Break 破防方獲得的 EP 數量 */
   readonly defendVsBreakGain: number;
 }
 

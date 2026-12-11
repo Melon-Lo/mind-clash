@@ -57,10 +57,12 @@ export function calculateNormalAttackRawDamage(
 
 /**
  * 計算破防（Defend vs Break）的原始傷害：
- * 依設計規格不使用獨立破防基礎傷害數值，直接以破防方通用攻擊力搭配設定倍率計算。
+ * 破防成功時以「通用攻擊力 + 三屬性攻擊力」搭配設定倍率計算。
  */
 export function calculateBreakRawDamage(attacker: Character, config: BattleConfig): number {
-  const raw = attacker.stats.generalAtk * config.damage.defendVsBreakGeneralAtkMultiplier;
+  const { generalAtk, elementalAtk } = attacker.stats;
+  const totalAtk = generalAtk + elementalAtk.water + elementalAtk.fire + elementalAtk.earth;
+  const raw = totalAtk * config.damage.defendVsBreakGeneralAtkMultiplier;
   return Math.max(0, Math.ceil(raw));
 }
 

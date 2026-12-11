@@ -35,11 +35,10 @@ export const CONFIRMED_RP_ZERO_DAMAGE_MULTIPLIER = 1.5;
 export const DEFAULT_REQUIRED_COMMAND_SLOTS = MIN_REQUIRED_COMMAND_SLOTS;
 
 /**
- * 預設傷害設定。
- * TODO（尚未定案規則，見規格第七節與第十八節）：
- * - baseAttackDamage：各屬性攻擊基礎傷害尚未定案，預設為 0。
- * - defendVsBreakGeneralAtkMultiplier：Defend vs Break 以通用攻擊力計算破防傷害，
- *   確切高於一般攻擊的倍率尚未定案，暫設中性倍率 1（不自行捏造數值），可於測試或 UI 調整。
+ * 預設傷害設定：
+ * - baseAttackDamage：各屬性攻擊額外基礎傷害（預設為 0，實際傷害仍會加上通用與屬性攻擊力）。
+ * - defendVsBreakGeneralAtkMultiplier：Defend vs Break 以「通用攻擊力 + 三屬性攻擊力」計算破防傷害時的倍率（預設 1）。
+ * - rpZeroDamageMultiplier：指令開始時 RP 為 0 的受傷倍率（1.5 倍，搭配 Math.ceil）。
  */
 export const DEFAULT_DAMAGE_CONFIG: DamageConfig = {
   baseAttackDamage: {

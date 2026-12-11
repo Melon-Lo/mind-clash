@@ -1,11 +1,7 @@
 import type { Skill } from '../domain/types/skill.ts';
 
 /**
- * 招式設定資料（對應規格第八節與第十八節）。
- *
- * TODO（尚未定案規則）：
- * 1. 各招式的 MP 消耗量（mpCost）尚未定案，預設為 0。
- * 2. 各招式成功後的實際效果（effects）尚未定案，保留可擴充設定結構。
+ * 招式設定資料：定義招式識別碼、顯示名稱、所需連續指令序列、MP 消耗量與成功觸發後的效果清單。
  */
 export const DEFAULT_SKILLS: readonly Skill[] = [
   {

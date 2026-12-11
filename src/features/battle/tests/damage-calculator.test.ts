@@ -56,7 +56,7 @@ describe('damage-calculator', () => {
     expect(calculateNormalAttackRawDamage(attacker, 'earth', config)).toBe(14 + 6 + 7);
   });
 
-  it('calculates break damage using generalAtk and configured multiplier without flat base break damage', () => {
+  it('calculates break damage using generalAtk + all three elementalAtk and configured multiplier', () => {
     const config = makeConfig({
       damage: {
         baseAttackDamage: { water: 10, fire: 10, earth: 10 },
@@ -65,8 +65,8 @@ describe('damage-calculator', () => {
     });
     const attacker = makeCharacter({ generalAtk: 7 });
 
-    // 7 * 2.5 = 17.5 -> ceil = 18
-    expect(calculateBreakRawDamage(attacker, config)).toBe(18);
+    // (7 + 4 + 5 + 7) * 2.5 = 23 * 2.5 = 57.5 -> ceil = 58
+    expect(calculateBreakRawDamage(attacker, config)).toBe(58);
   });
 
   it('does not apply 1.5x multiplier when rpAtStepStart > 0', () => {
@@ -107,11 +107,11 @@ describe('damage-calculator', () => {
     });
     const breaker = makeCharacter({ generalAtk: 7 });
 
-    // Raw break damage = 7 * 2 = 14 -> with RP=0 => 14 * 1.5 = 21
+    // Raw break damage = (7 + 4 + 5 + 7) * 2 = 46 -> with RP=0 => 46 * 1.5 = 69
     const breakWithRpZero = calculateBreakDamage(breaker, 0, config);
-    expect(breakWithRpZero.rawDamage).toBe(14);
+    expect(breakWithRpZero.rawDamage).toBe(46);
     expect(breakWithRpZero.rpZeroMultiplierApplied).toBe(true);
-    expect(breakWithRpZero.finalDamage).toBe(21);
+    expect(breakWithRpZero.finalDamage).toBe(69);
 
     // Arbitrary direct HP damage source also uses applyRpZeroMultiplier
     const genericDamage = applyRpZeroMultiplier(15, 0, config);

@@ -61,7 +61,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
     );
   };
 
-  const resetToUnconfiguredDefaults = () => {
+  const resetToDefaultConfig = () => {
     onChange(DEFAULT_BATTLE_CONFIG);
   };
 
@@ -70,10 +70,10 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="m-0 text-base font-semibold text-fg-heading">
-            戰鬥規則與尚未定案參數設定（測試用 Config）
+            戰鬥規則與參數設定（測試用 Config）
           </h3>
           <span className={MUTED_TEXT_CLASS}>
-            預設全為尚未定案之 0 / 中性佔位數值；可在此直接調整未定案數值以驗證各種規則
+            可在此直接調整各項戰鬥數值、資源消耗與互動參數進行測試
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -89,9 +89,9 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
             type="button"
             className={BTN_SM_CLASS}
             disabled={disabled}
-            onClick={resetToUnconfiguredDefaults}
+            onClick={resetToDefaultConfig}
           >
-            重設為未定案預設值
+            回復預設設定
           </button>
           <button type="button" className={BTN_SM_CLASS} onClick={() => setIsOpen((prev) => !prev)}>
             {isOpen ? '收合設定面板' : '展開設定面板'}
@@ -159,9 +159,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
           </div>
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
-              傷害參數（尚未定案）
-            </h4>
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">傷害參數</h4>
             <div className="grid grid-cols-2 gap-2">
               <label className={FIELD_LABEL_CLASS}>
                 水攻擊基礎傷害
@@ -250,21 +248,30 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                 />
               </label>
               <label className={FIELD_LABEL_CLASS}>
-                RP=0 受傷倍率（已定案）
+                RP=0 受傷倍率
                 <input
                   type="number"
                   className={FIELD_INPUT_CLASS}
+                  min={1}
+                  step={0.1}
                   value={config.damage.rpZeroDamageMultiplier}
-                  disabled
+                  disabled={disabled}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      damage: {
+                        ...config.damage,
+                        rpZeroDamageMultiplier: Math.max(1, parseNonNegativeNumber(e.target.value)),
+                      },
+                    })
+                  }
                 />
               </label>
             </div>
           </div>
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
-              RP 增減參數（尚未定案）
-            </h4>
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">RP 增減參數</h4>
             <div className="grid grid-cols-2 gap-2">
               <label className={FIELD_LABEL_CLASS}>
                 同屬性雙方減少 RP
@@ -347,7 +354,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
             <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
-              EP 與招式 MP 參數（尚未定案）
+              EP 與招式 MP 參數
             </h4>
             <div className="grid grid-cols-2 gap-2">
               {COMMAND_TYPES.map((cmd: CommandType) => (

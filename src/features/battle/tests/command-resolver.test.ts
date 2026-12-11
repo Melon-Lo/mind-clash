@@ -199,11 +199,11 @@ describe('command-resolver: six command interactions', () => {
     expect(res.sides.playerB.commandSucceeded).toBe(false);
   });
 
-  it('Defend vs Break: defender takes generalAtk-based break damage & loses RP, breaker gains EP and succeeds', () => {
+  it('Defend vs Break: defender takes (generalAtk + 3 elementalAtk)-based break damage & loses RP, breaker gains EP and succeeds', () => {
     const res = runClash('D', 'B', 10, 10);
     expect(res.interactionType).toBe('defend_vs_break');
-    // Breaker generalAtk = 10, multiplier = 2 => raw 20
-    expect(res.sides.playerA.damageTaken.finalDamage).toBe(20);
+    // Breaker totalAtk = 10 + 5 + 5 + 5 = 25, multiplier = 2 => raw 50
+    expect(res.sides.playerA.damageTaken.finalDamage).toBe(50);
     expect(res.sides.playerA.rpChange).toBe(-5);
     expect(res.sides.playerA.commandSucceeded).toBe(false);
 

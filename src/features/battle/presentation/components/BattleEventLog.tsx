@@ -193,7 +193,7 @@ export function BattleEventLog({ events, names }: BattleEventLogProps) {
             </span>
           )}
           {event.outcomeAfterStep.status === 'undecided' && (
-            <span className={BADGE_WARN_CLASS}>勝負尚未定案（雙方同時 HP 歸零）</span>
+            <span className={BADGE_WARN_CLASS}>勝負未定（雙方同時 HP 歸零）</span>
           )}
         </div>
 

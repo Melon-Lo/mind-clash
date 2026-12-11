@@ -48,9 +48,7 @@ export const DEFAULT_COMMAND_POOL: CommandPool = {
 };
 
 /**
- * TODO（尚未定案規則，見規格第九節與第十八節）：
- * 各指令所需預留與消耗的 EP 數值尚未定案，預設為 0，不自行假設平衡數值。
- * 可於單元測試或測試介面的規則參數面板中注入設定值進行驗證。
+ * 各指令在謀略階段預留與交鋒階段實際扣除的 EP 消耗量（防禦與破防各消耗 1 點 EP）。
  */
 export const DEFAULT_COMMAND_EP_COST: Readonly<Record<CommandType, number>> = {
   AW: 0,
