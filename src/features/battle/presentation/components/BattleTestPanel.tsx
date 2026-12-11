@@ -43,6 +43,7 @@ import { BattleConfigEditor } from './BattleConfigEditor.tsx';
 import { BattleEventLog } from './BattleEventLog.tsx';
 import { CharacterStatsEditor } from './CharacterStatsEditor.tsx';
 import { EnemyInsightCard } from './EnemyInsightCard.tsx';
+import { MobileBattleView } from './MobileBattleView.tsx';
 import { ResourceBar } from './ResourceBar.tsx';
 import { StrategyPlannerCard } from './StrategyPlannerCard.tsx';
 
@@ -147,6 +148,7 @@ function FighterStatusSummary({
 }
 
 export function BattleTestPanel() {
+  const [viewMode, setViewMode] = useState<'mobile' | 'dev'>('mobile');
   const [battleState, setBattleState] = useState<BattleState>(() =>
     initializeBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG),
   );
@@ -275,6 +277,26 @@ export function BattleTestPanel() {
     playerB: battleState.fighters.playerB.character.name,
   };
 
+  if (viewMode === 'mobile') {
+    return (
+      <MobileBattleView
+        battleState={battleState}
+        itemsA={itemsA}
+        previewPlanA={previewPlanA}
+        enemyIntel={enemyIntel}
+        submitError={submitError}
+        onItemsAChange={setItemsA}
+        onStartClash={handleStartClash}
+        onStepClash={handleStepClash}
+        onRunRoundEnd={handleRunRoundEnd}
+        onReset={handleReset}
+        onCharacterChange={handleCharacterChange}
+        onConfigChange={handleConfigChange}
+        onSwitchToDevView={() => setViewMode('dev')}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1360px] p-5 text-left text-sm leading-normal text-fg-heading">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -295,6 +317,9 @@ export function BattleTestPanel() {
           {battleState.outcome.status === 'undecided' && (
             <span className={BADGE_WARN_CLASS}>勝負未定（雙方同時 HP 歸零）</span>
           )}
+          <button type="button" className={BTN_PRIMARY_CLASS} onClick={() => setViewMode('mobile')}>
+            手機遊戲視圖
+          </button>
           <button type="button" className={BTN_CLASS} onClick={handleResetAllDefaults}>
             回復全部預設值
           </button>
