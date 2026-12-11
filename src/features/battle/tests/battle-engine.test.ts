@@ -450,4 +450,46 @@ describe('battle-engine', () => {
       available: 0,
     });
   });
+
+  it('8. 成功發動帶有 bonus_damage 效果的招式時，應對對手額外造成對應 HP 傷害', () => {
+    const config = createBattleConfig({
+      ...makeBattleTestConfig(),
+      skills: [
+        {
+          id: 'flame',
+          name: '火焰',
+          sequence: ['AF', 'AF'],
+          mpCost: 2,
+          effects: [{ type: 'bonus_damage', amount: 5 }],
+        },
+      ],
+    });
+    const charA = makeFighter('Player A');
+    const charB = makeFighter('Player B');
+    const state = initializeBattle({ playerA: charA, playerB: charB }, config);
+
+    // A 在 slot 0,1 施放 AF+AF (火焰)；B 在 slot 0,1 出 AE+AE (被火剋制)
+    const submitted = submitBattlePlans(state, {
+      playerA: {
+        commands: ['AF', 'AF', 'AW', 'AW', 'D', 'B'],
+        skillPlacements: [{ skillId: 'flame', startSlot: 0 }],
+      },
+      playerB: {
+        commands: ['AE', 'AE', 'AW', 'AW', 'D', 'B'],
+        skillPlacements: [],
+      },
+    });
+    expect(submitted.ok).toBe(true);
+    if (!submitted.ok) return;
+
+    const s1 = resolveNextCommand(submitted.state);
+    const s2 = resolveNextCommand(s1.state);
+
+    // slot 0: B 受 20 指令傷害 (HP 80)
+    // slot 1: B 受 20 指令傷害 + 5 招式額外傷害 (HP 80 - 25 = 55)
+    expect(s2.state.fighters.playerB.hp).toBe(55);
+    expect(s2.events[1].fighters.playerA.triggeredSkill).toBe(true);
+    expect(s2.events[1].fighters.playerB.hpDelta).toBe(-25);
+    expect(s2.events[1].fighters.playerB.after.hp).toBe(55);
+  });
 });

@@ -87,7 +87,7 @@ export function validateSkillPlacements(
     if (!skill) {
       errors.push({
         code: 'UNKNOWN_SKILL',
-        message: `Unknown skill id: ${input.skillId}`,
+        message: `未知的招式識別碼：${input.skillId}`,
       });
       continue;
     }
@@ -101,7 +101,7 @@ export function validateSkillPlacements(
     ) {
       errors.push({
         code: 'INVALID_SKILL_RANGE',
-        message: `Skill ${skill.name} (${skill.id}) placement [${input.startSlot}, ${endSlot}] is out of bounds`,
+        message: `招式「${skill.name}」配置區間（第 ${input.startSlot + 1}–${endSlot + 1} 格）超出指令序列範圍`,
       });
       continue;
     }
@@ -112,7 +112,7 @@ export function validateSkillPlacements(
     if (!matchesSequence) {
       errors.push({
         code: 'SKILL_SEQUENCE_MISMATCH',
-        message: `Commands at [${input.startSlot}..${endSlot}] do not match skill ${skill.name} (${skill.sequence.join(' + ')})`,
+        message: `第 ${input.startSlot + 1}–${endSlot + 1} 格的指令不符合招式「${skill.name}」（${skill.sequence.join(' + ')}）`,
       });
       continue;
     }
@@ -127,7 +127,7 @@ export function validateSkillPlacements(
     if (hasOverlap) {
       errors.push({
         code: 'DUPLICATE_COMMAND_SKILL_USAGE',
-        message: `Skill ${skill.name} at [${input.startSlot}..${endSlot}] overlaps with another skill`,
+        message: `第 ${input.startSlot + 1}–${endSlot + 1} 格的招式「${skill.name}」與其他招式重疊`,
       });
       continue;
     }
@@ -143,7 +143,7 @@ export function validateSkillPlacements(
   if (totalMpCost > availableMp) {
     errors.push({
       code: 'INSUFFICIENT_MP',
-      message: `Total skill MP reservation (${totalMpCost}) exceeds available MP (${availableMp})`,
+      message: `招式總預留 MP（${totalMpCost}）超過目前可用 MP（${availableMp}）`,
     });
   }
 

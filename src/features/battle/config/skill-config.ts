@@ -12,11 +12,11 @@ export const DEFAULT_SKILLS: readonly Skill[] = [
     id: 'flame',
     name: '火焰',
     sequence: ['AF', 'AF'],
-    mpCost: 0, // TODO: 尚未定案招式 MP 消耗量
+    mpCost: 2,
     effects: [
       {
-        type: 'unconfigured',
-        note: 'TODO: 火焰招式實際效果尚未定案',
+        type: 'bonus_damage',
+        amount: 5,
       },
     ],
   },
@@ -24,11 +24,11 @@ export const DEFAULT_SKILLS: readonly Skill[] = [
     id: 'torrent',
     name: '急流',
     sequence: ['AW', 'AW'],
-    mpCost: 0, // TODO: 尚未定案招式 MP 消耗量
+    mpCost: 2,
     effects: [
       {
-        type: 'unconfigured',
-        note: 'TODO: 急流招式實際效果尚未定案',
+        type: 'bonus_damage',
+        amount: 5,
       },
     ],
   },
@@ -36,11 +36,11 @@ export const DEFAULT_SKILLS: readonly Skill[] = [
     id: 'thorn',
     name: '荊棘',
     sequence: ['AE', 'AE'],
-    mpCost: 0, // TODO: 尚未定案招式 MP 消耗量
+    mpCost: 2,
     effects: [
       {
-        type: 'unconfigured',
-        note: 'TODO: 荊棘招式實際效果尚未定案',
+        type: 'bonus_damage',
+        amount: 5,
       },
     ],
   },

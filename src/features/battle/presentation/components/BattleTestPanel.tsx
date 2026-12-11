@@ -9,63 +9,108 @@ import {
   updateBattleConfigInStrategy,
   updateCharacterInStrategy,
 } from '../../application/battle-controller.ts';
-import {
-  buildBattlePlan,
-  createDefaultCommandSequence,
-  type SkillPlacementInput,
-} from '../../application/battle-planner.ts';
+import { buildBattlePlan } from '../../application/battle-planner.ts';
 import { DEFAULT_BATTLE_CONFIG, DEFAULT_TEST_CHARACTERS } from '../../config/battle-config.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
 import type { BattleState, FighterBattleState } from '../../domain/types/battle-state.ts';
 import type { Character, PlayerSide } from '../../domain/types/character.ts';
-import type { CommandType } from '../../domain/types/command.ts';
+import {
+  derivePlanInputs,
+  getPlannedResourceUsage,
+  type SequenceItem,
+} from '../utils/sequence-items.ts';
+import {
+  BADGE_ACCENT_CLASS,
+  BADGE_DANGER_CLASS,
+  BADGE_NEUTRAL_CLASS,
+  BADGE_SUCCESS_CLASS,
+  BADGE_WARN_CLASS,
+  BTN_CLASS,
+  BTN_DANGER_CLASS,
+  BTN_PRIMARY_CLASS,
+  COMMAND_COLOR_CLASSES,
+  MUTED_TEXT_CLASS,
+  PANEL_CARD_CLASS,
+  PANEL_TITLE_CLASS,
+  TWO_COL_GRID_CLASS,
+} from '../utils/ui-styles.ts';
 import { BattleConfigEditor } from './BattleConfigEditor.tsx';
 import { BattleEventLog } from './BattleEventLog.tsx';
 import { CharacterStatsEditor } from './CharacterStatsEditor.tsx';
+import { ResourceBar } from './ResourceBar.tsx';
 import { StrategyPlannerCard } from './StrategyPlannerCard.tsx';
 
 function FighterStatusSummary({
   fighter,
   currentSlotIndex,
   phase,
+  previewReservedMp,
+  previewReservedEp,
 }: {
   readonly fighter: FighterBattleState;
   readonly currentSlotIndex: number;
   readonly phase: BattleState['phase'];
+  readonly previewReservedMp: number;
+  readonly previewReservedEp: number;
 }) {
+  const hpMax = Math.max(1, fighter.character.stats.hp);
+  const hpRatio = fighter.hp / hpMax;
+  const hpBarColor =
+    hpRatio <= 0.25 ? 'bg-red-500' : hpRatio <= 0.5 ? 'bg-amber-500' : 'bg-emerald-500';
+  const rpBarColor = fighter.rp === 0 ? 'bg-red-500' : 'bg-amber-500';
+
+  const displayedMpReserved = phase === 'strategy' ? previewReservedMp : fighter.mp.reserved;
+  const displayedEpReserved = phase === 'strategy' ? previewReservedEp : fighter.ep.reserved;
+
   return (
-    <div className="panel-card">
-      <div className="row-actions" style={{ justifyContent: 'space-between' }}>
-        <h3>{fighter.character.name} 目前狀態</h3>
-        {fighter.rp === 0 && <span className="badge badge-danger">RP 歸零（後續受傷 ×1.5）</span>}
+    <div className={PANEL_CARD_CLASS}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className={PANEL_TITLE_CLASS}>{fighter.character.name} 目前狀態</h3>
+        {fighter.rp === 0 && <span className={BADGE_DANGER_CLASS}>RP 歸零（後續受傷 ×1.5）</span>}
       </div>
 
-      <div className="status-bar">
-        <div className="stat-pill">
-          HP: <strong>{fighter.hp}</strong>
-        </div>
-        <div className="stat-pill">
-          RP: <strong>{fighter.rp}</strong>
-        </div>
-        <div className="stat-pill">
-          MP: {fighter.mp.current} (預留 {fighter.mp.reserved} / 可用 {fighter.mp.available})
-        </div>
-        <div className="stat-pill">
-          EP: {fighter.ep.current} (預留 {fighter.ep.reserved} / 可用 {fighter.ep.available})
-        </div>
+      <div className="mt-2 grid grid-cols-2 gap-2.5 max-[640px]:grid-cols-1">
+        <ResourceBar
+          label="HP"
+          current={fighter.hp}
+          max={fighter.character.stats.hp}
+          barColorClass={hpBarColor}
+        />
+        <ResourceBar
+          label="RP"
+          current={fighter.rp}
+          max={fighter.character.stats.rp}
+          barColorClass={rpBarColor}
+        />
+        <ResourceBar
+          label="MP"
+          current={fighter.mp.current}
+          max={fighter.character.stats.mp}
+          reserved={displayedMpReserved}
+          barColorClass="bg-sky-500"
+        />
+        <ResourceBar
+          label="EP"
+          current={fighter.ep.current}
+          max={fighter.character.stats.ep}
+          reserved={displayedEpReserved}
+          barColorClass="bg-violet-500"
+        />
       </div>
 
       {fighter.plan && (
-        <div style={{ marginTop: 12 }}>
-          <div className="muted" style={{ marginBottom: 6 }}>
-            已鎖定指令序列：
-          </div>
-          <div className="slot-list">
+        <div className="mt-3">
+          <div className={`mb-1.5 ${MUTED_TEXT_CLASS}`}>已鎖定指令序列：</div>
+          <div className="mb-3 flex min-h-11 flex-nowrap gap-2 overflow-x-auto rounded-lg border border-dashed border-border bg-code-bg p-2.5">
             {fighter.plan.commands.map((cmd) => (
               <span
                 key={cmd.slotIndex}
-                className={`slot-chip mono ${cmd.isUsedBySkill ? 'in-skill' : ''} ${
-                  phase === 'clash' && cmd.slotIndex === currentSlotIndex ? 'current-slot' : ''
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-xs font-semibold ${
+                  COMMAND_COLOR_CLASSES[cmd.commandType]
+                } ${cmd.isUsedBySkill ? 'ring-2 ring-accent' : ''} ${
+                  phase === 'clash' && cmd.slotIndex === currentSlotIndex
+                    ? 'outline-2 outline-accent'
+                    : ''
                 }`}
               >
                 #{cmd.slotIndex + 1} {cmd.commandType}
@@ -74,14 +119,17 @@ function FighterStatusSummary({
           </div>
 
           {fighter.plan.skillReservations.length > 0 && (
-            <div className="skill-candidate-list">
+            <div className="mb-3 flex flex-col gap-1.5">
               {fighter.plan.skillReservations.map((res) => (
-                <div className="skill-candidate-item" key={res.id}>
+                <div
+                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-code-bg px-2.5 py-2 text-xs"
+                  key={res.id}
+                >
                   <span>
                     招式 <strong>{res.skillId}</strong> (#{res.startSlot + 1}–#
                     {res.endSlot + 1})
                   </span>
-                  <span className="badge">{res.status}</span>
+                  <span className={BADGE_NEUTRAL_CLASS}>{res.status}</span>
                 </div>
               ))}
             </div>
@@ -96,15 +144,20 @@ export function BattleTestPanel() {
   const [battleState, setBattleState] = useState<BattleState>(() =>
     initializeBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG),
   );
-  const [commandsA, setCommandsA] = useState<readonly CommandType[]>(() =>
-    createDefaultCommandSequence(DEFAULT_BATTLE_CONFIG),
-  );
-  const [commandsB, setCommandsB] = useState<readonly CommandType[]>(() =>
-    createDefaultCommandSequence(DEFAULT_BATTLE_CONFIG),
-  );
-  const [skillsA, setSkillsA] = useState<readonly SkillPlacementInput[]>([]);
-  const [skillsB, setSkillsB] = useState<readonly SkillPlacementInput[]>([]);
+  const [itemsA, setItemsA] = useState<readonly SequenceItem[]>([]);
+  const [itemsB, setItemsB] = useState<readonly SequenceItem[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const { commands: commandsA, skillPlacements: skillsA } = derivePlanInputs(
+    itemsA,
+    battleState.config.requiredCommandSlots,
+  );
+  const { commands: commandsB, skillPlacements: skillsB } = derivePlanInputs(
+    itemsB,
+    battleState.config.requiredCommandSlots,
+  );
+  const usageA = getPlannedResourceUsage(itemsA, battleState.config);
+  const usageB = getPlannedResourceUsage(itemsB, battleState.config);
 
   const canEditBaseStats = battleState.phase === 'strategy' && battleState.roundNumber === 1;
 
@@ -161,8 +214,8 @@ export function BattleTestPanel() {
     const res = stepClash(battleState);
     setBattleState(res.state);
     if (res.state.phase === 'strategy') {
-      setSkillsA([]);
-      setSkillsB([]);
+      setItemsA([]);
+      setItemsB([]);
     }
   };
 
@@ -170,8 +223,8 @@ export function BattleTestPanel() {
     const res = runClashToRoundEnd(battleState);
     setBattleState(res.state);
     if (res.state.phase === 'strategy') {
-      setSkillsA([]);
-      setSkillsB([]);
+      setItemsA([]);
+      setItemsB([]);
     }
   };
 
@@ -182,20 +235,16 @@ export function BattleTestPanel() {
     };
     const nextState = resetBattle(currentCharacters, battleState.config);
     setBattleState(nextState);
-    setCommandsA(createDefaultCommandSequence(nextState.config));
-    setCommandsB(createDefaultCommandSequence(nextState.config));
-    setSkillsA([]);
-    setSkillsB([]);
+    setItemsA([]);
+    setItemsB([]);
     setSubmitError(null);
   };
 
   const handleResetAllDefaults = () => {
     const nextState = resetBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG);
     setBattleState(nextState);
-    setCommandsA(createDefaultCommandSequence(nextState.config));
-    setCommandsB(createDefaultCommandSequence(nextState.config));
-    setSkillsA([]);
-    setSkillsB([]);
+    setItemsA([]);
+    setItemsB([]);
     setSubmitError(null);
   };
 
@@ -205,33 +254,39 @@ export function BattleTestPanel() {
   };
 
   return (
-    <div className="battle-panel">
-      <header className="battle-header">
+    <div className="mx-auto w-full max-w-[1360px] p-5 text-left text-sm leading-normal text-fg-heading">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h1>猜招戰鬥系統 — 開發測試控制台</h1>
-          <div className="muted">
+          <h1 className="m-0 font-heading text-2xl font-medium tracking-[-0.02em] text-fg-heading">
+            猜招戰鬥系統 — 開發測試控制台
+          </h1>
+          <div className={MUTED_TEXT_CLASS}>
             核心戰鬥引擎與 UI 完全分離；此介面僅用於驗證謀略規劃、資源預留、逐步交鋒與事件紀錄
           </div>
         </div>
-        <div className="battle-header-meta">
-          <span className="badge badge-accent">第 {battleState.roundNumber} 回合</span>
-          <span className="badge">階段：{battleState.phase}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={BADGE_ACCENT_CLASS}>第 {battleState.roundNumber} 回合</span>
+          <span className={BADGE_NEUTRAL_CLASS}>階段：{battleState.phase}</span>
           {battleState.outcome.status === 'winner' && (
-            <span className="badge badge-success">勝者：{names[battleState.outcome.winner]}</span>
+            <span className={BADGE_SUCCESS_CLASS}>勝者：{names[battleState.outcome.winner]}</span>
           )}
           {battleState.outcome.status === 'undecided' && (
-            <span className="badge badge-warn">尚未定案（雙方同時 HP 歸零）</span>
+            <span className={BADGE_WARN_CLASS}>尚未定案（雙方同時 HP 歸零）</span>
           )}
-          <button type="button" className="btn" onClick={handleResetAllDefaults}>
+          <button type="button" className={BTN_CLASS} onClick={handleResetAllDefaults}>
             回復全部預設值
           </button>
-          <button type="button" className="btn btn-danger" onClick={handleReset}>
+          <button
+            type="button"
+            className={`${BTN_CLASS} ${BTN_DANGER_CLASS}`}
+            onClick={handleReset}
+          >
             重新開始測試
           </button>
         </div>
       </header>
 
-      <div className="two-col-grid">
+      <div className={TWO_COL_GRID_CLASS}>
         <CharacterStatsEditor
           side="playerA"
           label="Player A"
@@ -254,58 +309,58 @@ export function BattleTestPanel() {
         onChange={handleConfigChange}
       />
 
-      <div className="two-col-grid">
+      <div className={TWO_COL_GRID_CLASS}>
         <FighterStatusSummary
           fighter={battleState.fighters.playerA}
           currentSlotIndex={battleState.currentSlotIndex}
           phase={battleState.phase}
+          previewReservedMp={usageA.reservedMp}
+          previewReservedEp={usageA.reservedEp}
         />
         <FighterStatusSummary
           fighter={battleState.fighters.playerB}
           currentSlotIndex={battleState.currentSlotIndex}
           phase={battleState.phase}
+          previewReservedMp={usageB.reservedMp}
+          previewReservedEp={usageB.reservedEp}
         />
       </div>
 
       {battleState.phase === 'strategy' && (
         <>
-          <div className="two-col-grid">
+          <div className={TWO_COL_GRID_CLASS}>
             <StrategyPlannerCard
               label={names.playerA}
               fighter={battleState.fighters.playerA}
-              commands={commandsA}
-              skillPlacements={skillsA}
+              items={itemsA}
               livePlan={previewPlanA}
               config={battleState.config}
               disabled={false}
-              onCommandsChange={setCommandsA}
-              onSkillsChange={setSkillsA}
+              onItemsChange={setItemsA}
             />
             <StrategyPlannerCard
               label={names.playerB}
               fighter={battleState.fighters.playerB}
-              commands={commandsB}
-              skillPlacements={skillsB}
+              items={itemsB}
               livePlan={previewPlanB}
               config={battleState.config}
               disabled={false}
-              onCommandsChange={setCommandsB}
-              onSkillsChange={setSkillsB}
+              onItemsChange={setItemsB}
             />
           </div>
 
-          <div className="panel-card">
-            <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+          <div className={PANEL_CARD_CLASS}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <strong>謀略階段就緒：</strong>
-                <span className="muted">
+                <span className={MUTED_TEXT_CLASS}>
                   雙方皆須排滿 {battleState.config.requiredCommandSlots} 格指令且不可超出可用 MP /
                   EP 預留額度
                 </span>
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className={BTN_PRIMARY_CLASS}
                 disabled={!isPlanValidForSubmission}
                 onClick={handleStartClash}
               >
@@ -313,35 +368,33 @@ export function BattleTestPanel() {
               </button>
             </div>
             {!isPlanValidForSubmission && (
-              <div className="error-list" style={{ marginTop: 8 }}>
+              <div className="mt-2 text-xs text-red-600 dark:text-red-400">
                 目前雙方謀略規劃尚未通過檢查（請確認雙方均已排滿{' '}
                 {battleState.config.requiredCommandSlots}{' '}
                 格指令，且預留資源未超過可用資源），無法提交進入交鋒階段。
               </div>
             )}
             {submitError && (
-              <div className="error-list" style={{ marginTop: 8 }}>
-                {submitError}
-              </div>
+              <div className="mt-2 text-xs text-red-600 dark:text-red-400">{submitError}</div>
             )}
           </div>
         </>
       )}
 
       {battleState.phase === 'clash' && (
-        <div className="panel-card">
-          <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+        <div className={PANEL_CARD_CLASS}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <strong>交鋒階段控制：</strong>
-              <span className="mono">
+              <span className="font-mono">
                 下一結算槽位 #{battleState.currentSlotIndex + 1} / {battleState.totalSlots}
               </span>
             </div>
-            <div className="row-actions">
-              <button type="button" className="btn btn-primary" onClick={handleStepClash}>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={BTN_PRIMARY_CLASS} onClick={handleStepClash}>
                 逐步結算下一個指令
               </button>
-              <button type="button" className="btn" onClick={handleRunRoundEnd}>
+              <button type="button" className={BTN_CLASS} onClick={handleRunRoundEnd}>
                 一次結算本回合剩餘指令
               </button>
             </div>
@@ -350,8 +403,8 @@ export function BattleTestPanel() {
       )}
 
       {battleState.phase === 'finished' && (
-        <div className="panel-card">
-          <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+        <div className={PANEL_CARD_CLASS}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <strong>戰鬥結束：</strong>
               {battleState.outcome.status === 'winner' ? (
@@ -366,7 +419,7 @@ export function BattleTestPanel() {
                 </span>
               )}
             </div>
-            <button type="button" className="btn btn-primary" onClick={handleReset}>
+            <button type="button" className={BTN_PRIMARY_CLASS} onClick={handleReset}>
               重新開始測試
             </button>
           </div>

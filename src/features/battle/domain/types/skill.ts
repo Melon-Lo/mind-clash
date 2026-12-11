@@ -9,7 +9,12 @@ export interface UnconfiguredSkillEffect {
   readonly note?: string;
 }
 
-export type SkillEffectConfig = UnconfiguredSkillEffect;
+export interface BonusDamageSkillEffect {
+  readonly type: 'bonus_damage';
+  readonly amount: number;
+}
+
+export type SkillEffectConfig = UnconfiguredSkillEffect | BonusDamageSkillEffect;
 
 /**
  * 招式靜態設定資料（與戰鬥引擎分離）。

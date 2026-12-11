@@ -4,6 +4,7 @@ import type {
   BattleEvent,
   FighterResourceSnapshot,
   FighterStepEventData,
+  SkillEvaluationRecord,
 } from '../types/battle-event.ts';
 import type { BattlePlan } from '../types/battle-plan.ts';
 import type { BattleResult, BattleState, FighterBattleState } from '../types/battle-state.ts';
@@ -19,6 +20,51 @@ import {
   releaseAllPendingReservations,
 } from './resource-manager.ts';
 import { cancelPendingSkillsOnBattleEnd, updateSkillProgressOnSlot } from './skill-resolver.ts';
+
+function extractBonusDamageFromEvaluations(evaluations: readonly SkillEvaluationRecord[]): number {
+  let total = 0;
+  for (const evaluation of evaluations) {
+    if (!evaluation.triggered) {
+      continue;
+    }
+    for (const effect of evaluation.appliedEffects) {
+      if (effect.type === 'bonus_damage' && effect.amount > 0) {
+        total += effect.amount;
+      }
+    }
+  }
+  return total;
+}
+
+function applyIncomingBonusDamage(
+  settled: {
+    readonly updatedFighter: FighterBattleState;
+    readonly stepData: FighterStepEventData;
+  },
+  bonusDamage: number,
+): {
+  readonly updatedFighter: FighterBattleState;
+  readonly stepData: FighterStepEventData;
+} {
+  if (bonusDamage <= 0) {
+    return settled;
+  }
+  const nextHp = Math.max(0, settled.updatedFighter.hp - bonusDamage);
+  return {
+    updatedFighter: {
+      ...settled.updatedFighter,
+      hp: nextHp,
+    },
+    stepData: {
+      ...settled.stepData,
+      hpDelta: nextHp - settled.stepData.before.hp,
+      after: {
+        ...settled.stepData.after,
+        hp: nextHp,
+      },
+    },
+  };
+}
 
 function cloneCharacter(character: Character): Character {
   return {
@@ -284,16 +330,22 @@ export function resolveNextCommand(state: BattleState): BattleResult {
   const settledA = settleSingleSide(fighterA, beforeA, clashResolution.sides.playerA, plannedA);
   const settledB = settleSingleSide(fighterB, beforeB, clashResolution.sides.playerB, plannedB);
 
+  // 15. 套用成功觸發招式的額外傷害效果
+  const bonusDamageToB = extractBonusDamageFromEvaluations(settledA.stepData.skillEvaluations);
+  const bonusDamageToA = extractBonusDamageFromEvaluations(settledB.stepData.skillEvaluations);
+  const withBonusA = applyIncomingBonusDamage(settledA, bonusDamageToA);
+  const withBonusB = applyIncomingBonusDamage(settledB, bonusDamageToB);
+
   // 16. 判斷戰鬥是否結束
   const outcomeAfterStep = resolveBattleOutcome(
-    settledA.updatedFighter.hp,
-    settledB.updatedFighter.hp,
+    withBonusA.updatedFighter.hp,
+    withBonusB.updatedFighter.hp,
   );
 
-  let finalFighterA = settledA.updatedFighter;
-  let finalFighterB = settledB.updatedFighter;
-  let finalStepDataA = settledA.stepData;
-  let finalStepDataB = settledB.stepData;
+  let finalFighterA = withBonusA.updatedFighter;
+  let finalFighterB = withBonusB.updatedFighter;
+  let finalStepDataA = withBonusA.stepData;
+  let finalStepDataB = withBonusB.stepData;
   let releasedOnEndA: readonly ResourceReservation[] = [];
   let releasedOnEndB: readonly ResourceReservation[] = [];
   let nextPhase: BattleState['phase'] = 'clash';

@@ -52,24 +52,22 @@ export const DEFAULT_DAMAGE_CONFIG: DamageConfig = {
 };
 
 /**
- * TODO（尚未定案規則，見規格第六節與第十八節）：
- * 各種指令互動下 RP 的確切增減量尚未定案，預設為 0。
+ * 各種指令互動下 RP 的預設增減量（先以 1 點為主）。
  */
 export const DEFAULT_RP_INTERACTION_CONFIG: RpInteractionConfig = {
-  sameAttributeClashLoss: 0,
-  attackVsDefendAttackerLoss: 0,
-  attackVsDefendDefenderGain: 0,
-  defendVsBreakDefenderLoss: 0,
+  sameAttributeClashLoss: 1,
+  attackVsDefendAttackerLoss: 1,
+  attackVsDefendDefenderGain: 1,
+  defendVsBreakDefenderLoss: 1,
 };
 
 /**
- * TODO（尚未定案規則，見規格第六節、第九節與第十八節）：
- * 各指令 EP 消耗量、攻擊成功 EP 回復量與破防成功 EP 獲得量尚未定案，預設為 0。
+ * 各指令 EP 消耗量、攻擊成功 EP 回復量與破防成功 EP 獲得量（先以 1 點為主）。
  */
 export const DEFAULT_EP_INTERACTION_CONFIG: EpInteractionConfig = {
   commandCost: DEFAULT_COMMAND_EP_COST,
-  attackSuccessRecovery: 0,
-  defendVsBreakGain: 0,
+  attackSuccessRecovery: 1,
+  defendVsBreakGain: 1,
 };
 
 /**

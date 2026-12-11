@@ -1,8 +1,16 @@
 import { useState } from 'react';
 
-import { createBattleConfig,DEFAULT_BATTLE_CONFIG } from '../../config/battle-config.ts';
-import { type BattleConfig,MIN_REQUIRED_COMMAND_SLOTS } from '../../domain/types/battle-config.ts';
+import { createBattleConfig, DEFAULT_BATTLE_CONFIG } from '../../config/battle-config.ts';
+import { type BattleConfig, MIN_REQUIRED_COMMAND_SLOTS } from '../../domain/types/battle-config.ts';
 import { COMMAND_TYPES, type CommandType } from '../../domain/types/command.ts';
+import {
+  BTN_SM_CLASS,
+  COMMAND_COLOR_CLASSES,
+  FIELD_INPUT_CLASS,
+  FIELD_LABEL_CLASS,
+  MUTED_TEXT_CLASS,
+  PANEL_CARD_CLASS,
+} from '../utils/ui-styles.ts';
 
 interface BattleConfigEditorProps {
   readonly config: BattleConfig;
@@ -58,18 +66,20 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
   };
 
   return (
-    <div className="panel-card">
-      <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+    <div className={PANEL_CARD_CLASS}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 style={{ margin: 0 }}>戰鬥規則與尚未定案參數設定（測試用 Config）</h3>
-          <span className="muted">
+          <h3 className="m-0 text-base font-semibold text-fg-heading">
+            戰鬥規則與尚未定案參數設定（測試用 Config）
+          </h3>
+          <span className={MUTED_TEXT_CLASS}>
             預設全為尚未定案之 0 / 中性佔位數值；可在此直接調整未定案數值以驗證各種規則
           </span>
         </div>
-        <div className="row-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="btn btn-sm"
+            className={BTN_SM_CLASS}
             disabled={disabled}
             onClick={applySampleTestPreset}
           >
@@ -77,27 +87,30 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className={BTN_SM_CLASS}
             disabled={disabled}
             onClick={resetToUnconfiguredDefaults}
           >
             重設為未定案預設值
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => setIsOpen((prev) => !prev)}>
+          <button type="button" className={BTN_SM_CLASS} onClick={() => setIsOpen((prev) => !prev)}>
             {isOpen ? '收合設定面板' : '展開設定面板'}
           </button>
         </div>
       </div>
 
       {isOpen && (
-        <div className="config-section-grid">
-          <div className="config-group">
-            <h4>回合固定格數與指令庫上限</h4>
-            <div className="config-inputs">
-              <label className="field-label">
+        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+          <div className="rounded-lg border border-border bg-code-bg p-2.5">
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
+              回合固定格數與指令庫上限
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={FIELD_LABEL_CLASS}>
                 固定指令格數 (≥ 6)
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={MIN_REQUIRED_COMMAND_SLOTS}
                   value={config.requiredCommandSlots}
                   disabled={disabled}
@@ -114,10 +127,19 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                 />
               </label>
               {COMMAND_TYPES.map((cmd: CommandType) => (
-                <label className="field-label" key={cmd}>
-                  指令庫 {cmd} 上限
+                <label className={FIELD_LABEL_CLASS} key={cmd}>
+                  <span className="inline-flex items-center gap-1">
+                    指令庫
+                    <span
+                      className={`inline-block rounded border px-1 font-mono text-[11px] font-semibold ${COMMAND_COLOR_CLASSES[cmd]}`}
+                    >
+                      {cmd}
+                    </span>
+                    上限
+                  </span>
                   <input
                     type="number"
+                    className={FIELD_INPUT_CLASS}
                     min={0}
                     value={config.commandPool[cmd]}
                     disabled={disabled}
@@ -136,13 +158,16 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
             </div>
           </div>
 
-          <div className="config-group">
-            <h4>傷害參數（尚未定案）</h4>
-            <div className="config-inputs">
-              <label className="field-label">
+          <div className="rounded-lg border border-border bg-code-bg p-2.5">
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
+              傷害參數（尚未定案）
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={FIELD_LABEL_CLASS}>
                 水攻擊基礎傷害
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.damage.baseAttackDamage.water}
                   disabled={disabled}
@@ -160,10 +185,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 火攻擊基礎傷害
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.damage.baseAttackDamage.fire}
                   disabled={disabled}
@@ -181,10 +207,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 地攻擊基礎傷害
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.damage.baseAttackDamage.earth}
                   disabled={disabled}
@@ -202,10 +229,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 破防 General ATK 倍率
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   step={0.5}
                   value={config.damage.defendVsBreakGeneralAtkMultiplier}
@@ -221,20 +249,28 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 RP=0 受傷倍率（已定案）
-                <input type="number" value={config.damage.rpZeroDamageMultiplier} disabled />
+                <input
+                  type="number"
+                  className={FIELD_INPUT_CLASS}
+                  value={config.damage.rpZeroDamageMultiplier}
+                  disabled
+                />
               </label>
             </div>
           </div>
 
-          <div className="config-group">
-            <h4>RP 增減參數（尚未定案）</h4>
-            <div className="config-inputs">
-              <label className="field-label">
+          <div className="rounded-lg border border-border bg-code-bg p-2.5">
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
+              RP 增減參數（尚未定案）
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={FIELD_LABEL_CLASS}>
                 同屬性雙方減少 RP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.rp.sameAttributeClashLoss}
                   disabled={disabled}
@@ -249,10 +285,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 攻對防：攻擊方減少 RP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.rp.attackVsDefendAttackerLoss}
                   disabled={disabled}
@@ -267,10 +304,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 攻對防：防禦方增加 RP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.rp.attackVsDefendDefenderGain}
                   disabled={disabled}
@@ -285,10 +323,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 防對破：防禦方減少 RP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.rp.defendVsBreakDefenderLoss}
                   disabled={disabled}
@@ -306,14 +345,24 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
             </div>
           </div>
 
-          <div className="config-group">
-            <h4>EP 與招式 MP 參數（尚未定案）</h4>
-            <div className="config-inputs">
+          <div className="rounded-lg border border-border bg-code-bg p-2.5">
+            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
+              EP 與招式 MP 參數（尚未定案）
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
               {COMMAND_TYPES.map((cmd: CommandType) => (
-                <label className="field-label" key={`ep-${cmd}`}>
-                  {cmd} 預留 EP 消耗
+                <label className={FIELD_LABEL_CLASS} key={`ep-${cmd}`}>
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className={`inline-block rounded border px-1 font-mono text-[11px] font-semibold ${COMMAND_COLOR_CLASSES[cmd]}`}
+                    >
+                      {cmd}
+                    </span>
+                    預留 EP 消耗
+                  </span>
                   <input
                     type="number"
+                    className={FIELD_INPUT_CLASS}
                     min={0}
                     value={config.ep.commandCost[cmd]}
                     disabled={disabled}
@@ -332,10 +381,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   />
                 </label>
               ))}
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 攻擊成功回復 EP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.ep.attackSuccessRecovery}
                   disabled={disabled}
@@ -350,10 +400,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   }
                 />
               </label>
-              <label className="field-label">
+              <label className={FIELD_LABEL_CLASS}>
                 破防成功獲得 EP
                 <input
                   type="number"
+                  className={FIELD_INPUT_CLASS}
                   min={0}
                   value={config.ep.defendVsBreakGain}
                   disabled={disabled}
@@ -369,10 +420,11 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                 />
               </label>
               {config.skills.map((skill, idx) => (
-                <label className="field-label" key={skill.id}>
+                <label className={FIELD_LABEL_CLASS} key={skill.id}>
                   招式「{skill.name}」MP
                   <input
                     type="number"
+                    className={FIELD_INPUT_CLASS}
                     min={0}
                     value={skill.mpCost}
                     disabled={disabled}

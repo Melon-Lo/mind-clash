@@ -17,10 +17,14 @@ export default {
           bg: 'var(--accent-bg)',
           border: 'var(--accent-border)',
         },
-        'social-bg': 'var(--social-bg)',
-      },
-      boxShadow: {
-        custom: 'var(--shadow)',
+        cmd: {
+          aw: 'var(--cmd-aw)',
+          af: 'var(--cmd-af)',
+          ae: 'var(--cmd-ae)',
+          d: 'var(--cmd-d)',
+          b: 'var(--cmd-b)',
+          skill: 'var(--cmd-skill)',
+        },
       },
       fontFamily: {
         sans: ['var(--sans)'],
@@ -31,4 +35,3 @@ export default {
   },
   plugins: [],
 } satisfies Config;
-

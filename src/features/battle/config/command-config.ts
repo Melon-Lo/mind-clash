@@ -56,6 +56,6 @@ export const DEFAULT_COMMAND_EP_COST: Readonly<Record<CommandType, number>> = {
   AW: 0,
   AF: 0,
   AE: 0,
-  D: 0,
-  B: 0,
+  D: 1,
+  B: 1,
 };

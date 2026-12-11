@@ -1,4 +1,4 @@
-import { type BattleConfig,MIN_REQUIRED_COMMAND_SLOTS } from '../types/battle-config.ts';
+import { type BattleConfig, MIN_REQUIRED_COMMAND_SLOTS } from '../types/battle-config.ts';
 import type {
   BattlePlan,
   PlannedCommand,
@@ -57,14 +57,14 @@ export function validateCommandList(
   ) {
     errors.push({
       code: 'INVALID_SLOT_COUNT',
-      message: `Config requiredCommandSlots must be >= ${MIN_REQUIRED_COMMAND_SLOTS}, received ${config.requiredCommandSlots}`,
+      message: `設定的每回合指令格數必須大於等於 ${MIN_REQUIRED_COMMAND_SLOTS}，目前為 ${config.requiredCommandSlots}`,
     });
   }
 
   if (commands.length !== config.requiredCommandSlots) {
     errors.push({
       code: 'INVALID_SLOT_COUNT',
-      message: `Must schedule exactly ${config.requiredCommandSlots} commands, currently scheduled ${commands.length}`,
+      message: `必須排滿 ${config.requiredCommandSlots} 格指令，目前已排入 ${commands.length} 格`,
     });
   }
 
@@ -74,7 +74,7 @@ export function validateCommandList(
     if (counts[cmdType] > allowed) {
       errors.push({
         code: 'EXCEEDS_COMMAND_POOL',
-        message: `Command ${cmdType} used ${counts[cmdType]} times, exceeding pool limit of ${allowed}`,
+        message: `指令 ${cmdType} 已使用 ${counts[cmdType]} 次，超過指令庫上限 ${allowed}`,
       });
     }
   }
@@ -175,7 +175,7 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
       epInsufficientRecorded = true;
       errors.push({
         code: 'INSUFFICIENT_EP',
-        message: `Total command EP reservation exceeds available EP (${availableEp})`,
+        message: `指令總預留 EP 超過目前可用 EP（${availableEp}）`,
       });
     }
 
@@ -192,7 +192,7 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
   if (totalReservedEpRequired > availableEp && !epInsufficientRecorded) {
     errors.push({
       code: 'INSUFFICIENT_EP',
-      message: `Total command EP reservation (${totalReservedEpRequired}) exceeds available EP (${availableEp})`,
+      message: `指令總預留 EP（${totalReservedEpRequired}）超過目前可用 EP（${availableEp}）`,
     });
   }
 
@@ -239,19 +239,19 @@ export function validateExistingBattlePlan(
   if (integrity.hasDuplicateReservation) {
     errors.push({
       code: 'DUPLICATE_RESOURCE_RESERVATION',
-      message: 'Plan contains duplicate resource reservations',
+      message: '謀略計畫包含重複的資源預留項目',
     });
   }
   if (integrity.exceedsMp) {
     errors.push({
       code: 'INSUFFICIENT_MP',
-      message: `Reserved MP exceeds available MP (${fighter.mp.available})`,
+      message: `預留 MP 超過目前可用 MP（${fighter.mp.available}）`,
     });
   }
   if (integrity.exceedsEp) {
     errors.push({
       code: 'INSUFFICIENT_EP',
-      message: `Reserved EP exceeds available EP (${fighter.ep.available})`,
+      message: `預留 EP 超過目前可用 EP（${fighter.ep.available}）`,
     });
   }
 
@@ -259,7 +259,7 @@ export function validateExistingBattlePlan(
     if (cmd.slotIndex !== index) {
       errors.push({
         code: 'INVALID_SLOT_COUNT',
-        message: `PlannedCommand at index ${index} has mismatched slotIndex ${cmd.slotIndex}`,
+        message: `第 ${index + 1} 格指令的槽位索引（${cmd.slotIndex}）不一致`,
       });
     }
     const configuredEp = config.ep.commandCost[cmd.commandType];
@@ -275,7 +275,7 @@ export function validateExistingBattlePlan(
     ) {
       errors.push({
         code: 'DUPLICATE_RESOURCE_RESERVATION',
-        message: `Missing or inconsistent EP reservation for command slot ${index}`,
+        message: `第 ${index + 1} 格指令缺少 EP 預留或預留資料不一致`,
       });
     }
   });
@@ -283,7 +283,7 @@ export function validateExistingBattlePlan(
   if (expectedEpSum !== plan.totalReservedEp) {
     errors.push({
       code: 'INSUFFICIENT_EP',
-      message: `Plan totalReservedEp (${plan.totalReservedEp}) does not match configured EP cost sum (${expectedEpSum})`,
+      message: `計畫預留 EP 總計（${plan.totalReservedEp}）與指令消耗總和（${expectedEpSum}）不符`,
     });
   }
 
@@ -316,7 +316,7 @@ export function validateExistingBattlePlan(
     ) {
       errors.push({
         code: 'DUPLICATE_RESOURCE_RESERVATION',
-        message: `Missing or inconsistent MP reservation for skill ${skillRes.skillId}`,
+        message: `招式 ${skillRes.skillId} 缺少 MP 預留或預留資料不一致`,
       });
     }
   }
@@ -324,7 +324,7 @@ export function validateExistingBattlePlan(
   if (expectedMpSum !== plan.totalReservedMp) {
     errors.push({
       code: 'INSUFFICIENT_MP',
-      message: `Plan totalReservedMp (${plan.totalReservedMp}) does not match configured MP cost sum (${expectedMpSum})`,
+      message: `計畫預留 MP 總計（${plan.totalReservedMp}）與招式消耗總和（${expectedMpSum}）不符`,
     });
   }
 
