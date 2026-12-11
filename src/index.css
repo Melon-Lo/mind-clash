@@ -1,0 +1,328 @@
+/*
+ * 全域樣式設定
+ */
+
+@import 'tailwindcss';
+@config '../tailwind.config.ts';
+
+:root {
+  --text: #6b6375;
+  --text-h: #08060d;
+  --bg: #fff;
+  --border: #e5e4e7;
+  --code-bg: #f4f3ec;
+  --accent: #aa3bff;
+  --accent-bg: rgba(170, 59, 255, 0.1);
+  --accent-border: rgba(170, 59, 255, 0.5);
+  --social-bg: rgba(244, 243, 236, 0.5);
+  --shadow:
+    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+
+  font: 18px/145% var(--sans);
+  letter-spacing: 0.18px;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (max-width: 1024px) {
+  :root {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #9ca3af;
+    --text-h: #f3f4f6;
+    --bg: #16171d;
+    --border: #2e303a;
+    --code-bg: #1f2028;
+    --accent: #c084fc;
+    --accent-bg: rgba(192, 132, 252, 0.15);
+    --accent-border: rgba(192, 132, 252, 0.5);
+    --social-bg: rgba(47, 48, 58, 0.5);
+    --shadow:
+      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+  }
+
+  #social .button-icon {
+    filter: invert(1) brightness(2);
+  }
+}
+
+/* ==========================================
+  基礎元素樣式
+========================================== */
+
+#root {
+  @apply w-full max-w-[1400px] mx-auto text-left min-h-[100svh] flex flex-col box-border;
+}
+
+body {
+  @apply m-0 text-fg bg-bg antialiased;
+}
+
+h1,
+h2 {
+  @apply font-heading font-medium text-fg-heading;
+}
+
+h1 {
+  @apply text-[56px] tracking-[-1.68px] my-8;
+}
+
+@media (max-width: 1024px) {
+  h1 {
+    @apply text-[36px] my-5;
+  }
+}
+
+h2 {
+  @apply text-[24px] leading-[1.18] tracking-[-0.24px] mt-0 mb-2;
+}
+
+@media (max-width: 1024px) {
+  h2 {
+    @apply text-[20px];
+  }
+}
+
+p {
+  @apply m-0;
+}
+
+code,
+.counter {
+  @apply font-mono inline-flex rounded text-fg-heading;
+}
+
+code {
+  @apply text-[15px] leading-[1.35] py-1 px-2 bg-code-bg;
+}
+
+/* ==========================================
+  通用元件樣式
+========================================== */
+
+.badge {
+  @apply inline-flex items-center py-[3px] px-[10px] rounded-full text-[12px] font-semibold border border-border bg-code-bg;
+}
+
+.badge-accent {
+  @apply border-accent-border bg-accent-bg text-accent;
+}
+
+.badge-warn {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.14);
+  color: #d97706;
+}
+
+.badge-success {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.14);
+  color: #16a34a;
+}
+
+.badge-danger {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+}
+
+.panel-card {
+  @apply border border-border rounded-[10px] p-4 bg-bg mb-4;
+}
+
+.panel-card h2,
+.panel-card h3 {
+  @apply mt-0 mb-3 text-[16px] font-semibold text-fg-heading;
+}
+
+.two-col-grid {
+  @apply grid grid-cols-2 gap-4;
+}
+
+@media (max-width: 960px) {
+  .two-col-grid {
+    @apply grid-cols-1;
+  }
+}
+
+.stats-grid {
+  @apply grid grid-cols-4 gap-[10px];
+}
+
+@media (max-width: 640px) {
+  .stats-grid {
+    @apply grid-cols-2;
+  }
+}
+
+.field-label {
+  @apply flex flex-col gap-1 text-[12px] text-fg;
+}
+
+.field-label input {
+  @apply py-[6px] px-2 rounded-[6px] border border-border bg-code-bg text-fg-heading font-mono text-[13px] w-full box-border;
+}
+
+.field-label input:disabled {
+  @apply opacity-60 cursor-not-allowed;
+}
+
+.btn {
+  @apply py-[7px] px-3 rounded-[6px] border border-border bg-code-bg text-fg-heading text-[13px] font-medium cursor-pointer transition-colors duration-150;
+}
+
+.btn:hover:not(:disabled) {
+  @apply border-accent-border;
+}
+
+.btn:disabled {
+  @apply opacity-45 cursor-not-allowed;
+}
+
+.btn-primary {
+  @apply bg-accent border-accent text-white;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-danger {
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #dc2626;
+}
+
+.btn-sm {
+  @apply py-1 px-2 text-[12px];
+}
+
+.row-actions {
+  @apply flex flex-wrap gap-2 items-center;
+}
+
+.mono {
+  @apply font-mono;
+}
+
+.muted {
+  @apply text-fg text-[12px];
+}
+
+/* ==========================================
+  戰鬥測試面板樣式
+========================================== */
+
+.battle-panel {
+  @apply max-w-[1360px] mx-auto p-5 text-left text-[14px] leading-[1.5] text-fg-heading;
+}
+
+.battle-header {
+  @apply flex flex-wrap justify-between items-center gap-3 pb-4 mb-4 border-b border-border;
+}
+
+.battle-header h1 {
+  @apply m-0 text-[24px] tracking-[-0.02em];
+}
+
+.battle-header-meta {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.pool-list {
+  @apply flex flex-wrap gap-2 mb-3;
+}
+
+.slot-list {
+  @apply flex flex-wrap gap-2 min-h-[44px] p-[10px] rounded-[8px] bg-code-bg border border-dashed border-border mb-3;
+}
+
+.slot-chip {
+  @apply inline-flex items-center gap-[6px] py-1 px-2 rounded-[6px] border border-border bg-bg text-[12px];
+}
+
+.slot-chip.in-skill {
+  @apply border-accent-border bg-accent-bg;
+}
+
+.slot-chip.current-slot {
+  outline: 2px solid var(--accent);
+}
+
+.resource-summary {
+  @apply grid grid-cols-2 gap-[10px] mb-3;
+}
+
+.resource-box {
+  @apply p-[10px] rounded-[8px] border border-border bg-code-bg font-mono text-[12px];
+}
+
+.resource-box-title {
+  @apply font-bold mb-1 text-fg-heading;
+}
+
+.skill-candidate-list {
+  @apply flex flex-col gap-[6px] mb-3;
+}
+
+.skill-candidate-item {
+  @apply flex justify-between items-center gap-2 py-2 px-[10px] rounded-[6px] border border-border bg-code-bg text-[12px];
+}
+
+.error-list {
+  @apply mt-2 mb-0 pl-[18px] text-[12px];
+  color: #dc2626;
+}
+
+.status-bar {
+  @apply grid grid-cols-4 gap-2 mt-2;
+}
+
+.stat-pill {
+  @apply p-2 rounded-[6px] border border-border bg-code-bg font-mono text-[12px];
+}
+
+.event-list {
+  @apply flex flex-col gap-3;
+}
+
+.event-card {
+  @apply border border-border rounded-[8px] p-3 bg-code-bg;
+}
+
+.event-header {
+  @apply flex flex-wrap justify-between items-center gap-2 mb-[10px] pb-2 border-b border-border;
+}
+
+.event-side-box {
+  @apply p-[10px] rounded-[6px] bg-bg border border-border text-[12px];
+}
+
+.config-section-grid {
+  @apply grid gap-3 mt-3;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.config-group {
+  @apply p-[10px] rounded-[8px] border border-border bg-code-bg;
+}
+
+.config-group h4 {
+  @apply mt-0 mb-2 text-[13px] font-semibold;
+}
+
+.config-inputs {
+  @apply grid grid-cols-2 gap-2;
+}

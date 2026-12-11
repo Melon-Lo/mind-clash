@@ -1,0 +1,177 @@
+import {
+  type AttributeAdvantageMap,
+  type BattleConfig,
+  type DamageConfig,
+  type EpInteractionConfig,
+  MIN_REQUIRED_COMMAND_SLOTS,
+  type RpInteractionConfig,
+} from '../domain/types/battle-config.ts';
+import type { Character, PlayerSide } from '../domain/types/character.ts';
+import {
+  DEFAULT_COMMAND_EP_COST,
+  DEFAULT_COMMAND_POOL,
+  DEFAULT_COMMANDS,
+} from './command-config.ts';
+import { DEFAULT_SKILLS } from './skill-config.ts';
+
+/**
+ * 已確認屬性相剋關係（對應規格第五節）：
+ * 水剋火、火剋地、地剋水。
+ */
+export const DEFAULT_ATTRIBUTE_ADVANTAGE_MAP: AttributeAdvantageMap = {
+  water: 'fire',
+  fire: 'earth',
+  earth: 'water',
+};
+
+/**
+ * 已確認規則：當角色於本次指令開始時 RP 為 0，受到的所有 HP 傷害倍率為 1.5 倍（搭配 Math.ceil）。
+ */
+export const CONFIRMED_RP_ZERO_DAMAGE_MULTIPLIER = 1.5;
+
+/**
+ * 已確認規則：每回合雙方固定排滿指定格數，至少為 6 格（預設 6 格）。
+ */
+export const DEFAULT_REQUIRED_COMMAND_SLOTS = MIN_REQUIRED_COMMAND_SLOTS;
+
+/**
+ * 預設傷害設定。
+ * TODO（尚未定案規則，見規格第七節與第十八節）：
+ * - baseAttackDamage：各屬性攻擊基礎傷害尚未定案，預設為 0。
+ * - defendVsBreakGeneralAtkMultiplier：Defend vs Break 以通用攻擊力計算破防傷害，
+ *   確切高於一般攻擊的倍率尚未定案，暫設中性倍率 1（不自行捏造數值），可於測試或 UI 調整。
+ */
+export const DEFAULT_DAMAGE_CONFIG: DamageConfig = {
+  baseAttackDamage: {
+    water: 0,
+    fire: 0,
+    earth: 0,
+  },
+  defendVsBreakGeneralAtkMultiplier: 1,
+  rpZeroDamageMultiplier: CONFIRMED_RP_ZERO_DAMAGE_MULTIPLIER,
+};
+
+/**
+ * TODO（尚未定案規則，見規格第六節與第十八節）：
+ * 各種指令互動下 RP 的確切增減量尚未定案，預設為 0。
+ */
+export const DEFAULT_RP_INTERACTION_CONFIG: RpInteractionConfig = {
+  sameAttributeClashLoss: 0,
+  attackVsDefendAttackerLoss: 0,
+  attackVsDefendDefenderGain: 0,
+  defendVsBreakDefenderLoss: 0,
+};
+
+/**
+ * TODO（尚未定案規則，見規格第六節、第九節與第十八節）：
+ * 各指令 EP 消耗量、攻擊成功 EP 回復量與破防成功 EP 獲得量尚未定案，預設為 0。
+ */
+export const DEFAULT_EP_INTERACTION_CONFIG: EpInteractionConfig = {
+  commandCost: DEFAULT_COMMAND_EP_COST,
+  attackSuccessRecovery: 0,
+  defendVsBreakGain: 0,
+};
+
+/**
+ * 預設完整戰鬥設定。
+ */
+export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
+  requiredCommandSlots: DEFAULT_REQUIRED_COMMAND_SLOTS,
+  commandPool: DEFAULT_COMMAND_POOL,
+  commands: DEFAULT_COMMANDS,
+  skills: DEFAULT_SKILLS,
+  attributeAdvantageMap: DEFAULT_ATTRIBUTE_ADVANTAGE_MAP,
+  damage: DEFAULT_DAMAGE_CONFIG,
+  rp: DEFAULT_RP_INTERACTION_CONFIG,
+  ep: DEFAULT_EP_INTERACTION_CONFIG,
+};
+
+/**
+ * 建立自訂或覆寫部分參數的 BattleConfig（供單元測試與測試介面動態調整參數使用）。
+ */
+export interface BattleConfigOverrides {
+  readonly requiredCommandSlots?: number;
+  readonly commandPool?: BattleConfig['commandPool'];
+  readonly commands?: BattleConfig['commands'];
+  readonly skills?: BattleConfig['skills'];
+  readonly attributeAdvantageMap?: BattleConfig['attributeAdvantageMap'];
+  readonly damage?: Partial<DamageConfig>;
+  readonly rp?: Partial<RpInteractionConfig>;
+  readonly ep?: Partial<EpInteractionConfig>;
+}
+
+export function createBattleConfig(overrides: BattleConfigOverrides = {}): BattleConfig {
+  const requiredCommandSlots =
+    overrides.requiredCommandSlots ?? DEFAULT_BATTLE_CONFIG.requiredCommandSlots;
+
+  if (
+    !Number.isInteger(requiredCommandSlots) ||
+    requiredCommandSlots < MIN_REQUIRED_COMMAND_SLOTS
+  ) {
+    throw new RangeError(
+      `requiredCommandSlots must be an integer >= ${MIN_REQUIRED_COMMAND_SLOTS}, received ${requiredCommandSlots}`,
+    );
+  }
+
+  return {
+    requiredCommandSlots,
+    commandPool: overrides.commandPool ?? DEFAULT_BATTLE_CONFIG.commandPool,
+    commands: overrides.commands ?? DEFAULT_BATTLE_CONFIG.commands,
+    skills: overrides.skills ?? DEFAULT_BATTLE_CONFIG.skills,
+    attributeAdvantageMap:
+      overrides.attributeAdvantageMap ?? DEFAULT_BATTLE_CONFIG.attributeAdvantageMap,
+    damage: {
+      ...DEFAULT_BATTLE_CONFIG.damage,
+      ...overrides.damage,
+      baseAttackDamage:
+        overrides.damage?.baseAttackDamage ?? DEFAULT_BATTLE_CONFIG.damage.baseAttackDamage,
+    },
+    rp: {
+      ...DEFAULT_BATTLE_CONFIG.rp,
+      ...overrides.rp,
+    },
+    ep: {
+      ...DEFAULT_BATTLE_CONFIG.ep,
+      ...overrides.ep,
+      commandCost: overrides.ep?.commandCost ?? DEFAULT_BATTLE_CONFIG.ep.commandCost,
+    },
+  };
+}
+
+/**
+ * 供基本測試介面使用的預設雙方角色初始範本（可於測試介面自由編輯所有數值）。
+ */
+export const DEFAULT_TEST_CHARACTERS: Readonly<Record<PlayerSide, Character>> = {
+  playerA: {
+    id: 'char-player-a',
+    name: 'Player A',
+    stats: {
+      hp: 100,
+      mp: 10,
+      ep: 10,
+      rp: 10,
+      generalAtk: 10,
+      elementalAtk: {
+        water: 5,
+        fire: 5,
+        earth: 5,
+      },
+    },
+  },
+  playerB: {
+    id: 'char-player-b',
+    name: 'Player B',
+    stats: {
+      hp: 100,
+      mp: 10,
+      ep: 10,
+      rp: 10,
+      generalAtk: 10,
+      elementalAtk: {
+        water: 5,
+        fire: 5,
+        earth: 5,
+      },
+    },
+  },
+};

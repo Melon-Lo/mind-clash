@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+public
+build
+.git
+.vscode
+.idea
+index.css
+*.log
+
