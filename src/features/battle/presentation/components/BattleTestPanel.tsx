@@ -10,6 +10,11 @@ import {
   updateCharacterInStrategy,
 } from '../../application/battle-controller.ts';
 import { buildBattlePlan } from '../../application/battle-planner.ts';
+import {
+  buildEnemyIntelView,
+  type EnemyRoundPlan,
+  generateEnemyStrategyPlan,
+} from '../../application/enemy-intel.ts';
 import { DEFAULT_BATTLE_CONFIG, DEFAULT_TEST_CHARACTERS } from '../../config/battle-config.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
 import type { BattleState, FighterBattleState } from '../../domain/types/battle-state.ts';
@@ -37,6 +42,7 @@ import {
 import { BattleConfigEditor } from './BattleConfigEditor.tsx';
 import { BattleEventLog } from './BattleEventLog.tsx';
 import { CharacterStatsEditor } from './CharacterStatsEditor.tsx';
+import { EnemyInsightCard } from './EnemyInsightCard.tsx';
 import { ResourceBar } from './ResourceBar.tsx';
 import { StrategyPlannerCard } from './StrategyPlannerCard.tsx';
 
@@ -145,19 +151,19 @@ export function BattleTestPanel() {
     initializeBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG),
   );
   const [itemsA, setItemsA] = useState<readonly SequenceItem[]>([]);
-  const [itemsB, setItemsB] = useState<readonly SequenceItem[]>([]);
+  const [enemyRoundPlan, setEnemyRoundPlan] = useState<EnemyRoundPlan>(() =>
+    generateEnemyStrategyPlan(
+      initializeBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG).fighters.playerB,
+      DEFAULT_BATTLE_CONFIG,
+    ),
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const { commands: commandsA, skillPlacements: skillsA } = derivePlanInputs(
     itemsA,
     battleState.config.requiredCommandSlots,
   );
-  const { commands: commandsB, skillPlacements: skillsB } = derivePlanInputs(
-    itemsB,
-    battleState.config.requiredCommandSlots,
-  );
   const usageA = getPlannedResourceUsage(itemsA, battleState.config);
-  const usageB = getPlannedResourceUsage(itemsB, battleState.config);
 
   const canEditBaseStats = battleState.phase === 'strategy' && battleState.roundNumber === 1;
 
@@ -170,8 +176,8 @@ export function BattleTestPanel() {
     reservationIdPrefix: 'preview-a',
   });
   const previewPlanB = buildBattlePlan({
-    commands: commandsB,
-    skillPlacements: skillsB,
+    commands: enemyRoundPlan.planInput.commands,
+    skillPlacements: enemyRoundPlan.planInput.skillPlacements,
     availableMp: battleState.fighters.playerB.mp.available,
     availableEp: battleState.fighters.playerB.ep.available,
     config: battleState.config,
@@ -180,26 +186,42 @@ export function BattleTestPanel() {
   const isPlanValidForSubmission =
     battleState.phase === 'strategy' && previewPlanA.isValid && previewPlanB.isValid;
 
+  const playerInsight = battleState.fighters.playerA.character.stats.insight ?? 0;
+  const enemyIntel = buildEnemyIntelView(enemyRoundPlan, playerInsight, battleState.config);
+
   const handleCharacterChange = (side: PlayerSide, nextChar: Character) => {
-    setBattleState((prev) => updateCharacterInStrategy(prev, side, nextChar));
+    setBattleState((prev) => {
+      const nextState = updateCharacterInStrategy(prev, side, nextChar);
+      if (side === 'playerB') {
+        setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
+      }
+      return nextState;
+    });
   };
 
   const handleConfigChange = (nextConfig: BattleConfig) => {
-    setBattleState((prev) => updateBattleConfigInStrategy(prev, nextConfig));
+    setBattleState((prev) => {
+      const nextState = updateBattleConfigInStrategy(prev, nextConfig);
+      setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
+      return nextState;
+    });
     setSubmitError(null);
   };
 
   const handleStartClash = () => {
     const result = submitBattlePlans(battleState, {
       playerA: { commands: commandsA, skillPlacements: skillsA },
-      playerB: { commands: commandsB, skillPlacements: skillsB },
+      playerB: enemyRoundPlan.planInput,
     });
 
     if (!result.ok) {
       const msgA = result.errors.playerA.map((e) => e.message).join('、');
       const msgB = result.errors.playerB.map((e) => e.message).join('、');
       setSubmitError(
-        [msgA ? `Player A: ${msgA}` : '', msgB ? `Player B: ${msgB}` : '']
+        [
+          msgA ? `${battleState.fighters.playerA.character.name}: ${msgA}` : '',
+          msgB ? `${battleState.fighters.playerB.character.name}: ${msgB}` : '',
+        ]
           .filter(Boolean)
           .join(' | '),
       );
@@ -215,7 +237,7 @@ export function BattleTestPanel() {
     setBattleState(res.state);
     if (res.state.phase === 'strategy') {
       setItemsA([]);
-      setItemsB([]);
+      setEnemyRoundPlan(generateEnemyStrategyPlan(res.state.fighters.playerB, res.state.config));
     }
   };
 
@@ -224,7 +246,7 @@ export function BattleTestPanel() {
     setBattleState(res.state);
     if (res.state.phase === 'strategy') {
       setItemsA([]);
-      setItemsB([]);
+      setEnemyRoundPlan(generateEnemyStrategyPlan(res.state.fighters.playerB, res.state.config));
     }
   };
 
@@ -236,7 +258,7 @@ export function BattleTestPanel() {
     const nextState = resetBattle(currentCharacters, battleState.config);
     setBattleState(nextState);
     setItemsA([]);
-    setItemsB([]);
+    setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
     setSubmitError(null);
   };
 
@@ -244,7 +266,7 @@ export function BattleTestPanel() {
     const nextState = resetBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG);
     setBattleState(nextState);
     setItemsA([]);
-    setItemsB([]);
+    setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
     setSubmitError(null);
   };
 
@@ -289,14 +311,14 @@ export function BattleTestPanel() {
       <div className={TWO_COL_GRID_CLASS}>
         <CharacterStatsEditor
           side="playerA"
-          label="Player A"
+          label="我方"
           character={battleState.fighters.playerA.character}
           disabled={!canEditBaseStats}
           onChange={handleCharacterChange}
         />
         <CharacterStatsEditor
           side="playerB"
-          label="Player B"
+          label="敵方"
           character={battleState.fighters.playerB.character}
           disabled={!canEditBaseStats}
           onChange={handleCharacterChange}
@@ -321,8 +343,8 @@ export function BattleTestPanel() {
           fighter={battleState.fighters.playerB}
           currentSlotIndex={battleState.currentSlotIndex}
           phase={battleState.phase}
-          previewReservedMp={usageB.reservedMp}
-          previewReservedEp={usageB.reservedEp}
+          previewReservedMp={0}
+          previewReservedEp={0}
         />
       </div>
 
@@ -338,14 +360,11 @@ export function BattleTestPanel() {
               disabled={false}
               onItemsChange={setItemsA}
             />
-            <StrategyPlannerCard
-              label={names.playerB}
-              fighter={battleState.fighters.playerB}
-              items={itemsB}
-              livePlan={previewPlanB}
+            <EnemyInsightCard
+              enemyName={names.playerB}
+              insight={playerInsight}
+              intel={enemyIntel}
               config={battleState.config}
-              disabled={false}
-              onItemsChange={setItemsB}
             />
           </div>
 
@@ -354,8 +373,8 @@ export function BattleTestPanel() {
               <div>
                 <strong>謀略階段就緒：</strong>
                 <span className={MUTED_TEXT_CLASS}>
-                  雙方皆須排滿 {battleState.config.requiredCommandSlots} 格指令且不可超出可用 MP /
-                  EP 預留額度
+                  我方須排滿 {battleState.config.requiredCommandSlots} 格指令且不可超出可用 MP / EP
+                  預留額度（敵方已預先排定指令）
                 </span>
               </div>
               <button
@@ -364,14 +383,13 @@ export function BattleTestPanel() {
                 disabled={!isPlanValidForSubmission}
                 onClick={handleStartClash}
               >
-                鎖定預留資源並開始交鋒（第 {battleState.roundNumber} 回合）
+                交鋒！（第 {battleState.roundNumber} 回合）
               </button>
             </div>
             {!isPlanValidForSubmission && (
               <div className="mt-2 text-xs text-red-600 dark:text-red-400">
-                目前雙方謀略規劃尚未通過檢查（請確認雙方均已排滿{' '}
-                {battleState.config.requiredCommandSlots}{' '}
-                格指令，且預留資源未超過可用資源），無法提交進入交鋒階段。
+                目前我方謀略規劃尚未通過檢查（請確認已排滿 {battleState.config.requiredCommandSlots}{' '}
+                格指令，且預留資源未超過可用資源），無法進入交鋒階段。
               </div>
             )}
             {submitError && (

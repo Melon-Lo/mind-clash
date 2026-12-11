@@ -75,10 +75,23 @@ function cloneCharacter(character: Character): Character {
       mp: character.stats.mp,
       ep: character.stats.ep,
       rp: character.stats.rp,
+      ...(character.stats.initialHp !== undefined ? { initialHp: character.stats.initialHp } : {}),
+      ...(character.stats.initialMp !== undefined ? { initialMp: character.stats.initialMp } : {}),
+      ...(character.stats.initialEp !== undefined ? { initialEp: character.stats.initialEp } : {}),
+      ...(character.stats.initialRp !== undefined ? { initialRp: character.stats.initialRp } : {}),
       generalAtk: character.stats.generalAtk,
       elementalAtk: { ...character.stats.elementalAtk },
+      ...(character.stats.insight !== undefined ? { insight: character.stats.insight } : {}),
     },
   };
+}
+
+function clampInitialResource(initialValue: number | undefined, maxValue: number): number {
+  const safeMax = Math.max(0, maxValue);
+  if (initialValue === undefined) {
+    return safeMax;
+  }
+  return Math.min(safeMax, Math.max(0, initialValue));
 }
 
 function createInitialFighterState(side: PlayerSide, character: Character): FighterBattleState {
@@ -86,10 +99,10 @@ function createInitialFighterState(side: PlayerSide, character: Character): Figh
   return {
     side,
     character: cloned,
-    hp: Math.max(0, cloned.stats.hp),
-    rp: Math.max(0, cloned.stats.rp),
-    mp: createResourceBalance(cloned.stats.mp, 0),
-    ep: createResourceBalance(cloned.stats.ep, 0),
+    hp: clampInitialResource(cloned.stats.initialHp, cloned.stats.hp),
+    rp: clampInitialResource(cloned.stats.initialRp, cloned.stats.rp),
+    mp: createResourceBalance(clampInitialResource(cloned.stats.initialMp, cloned.stats.mp), 0),
+    ep: createResourceBalance(clampInitialResource(cloned.stats.initialEp, cloned.stats.ep), 0),
     plan: null,
   };
 }

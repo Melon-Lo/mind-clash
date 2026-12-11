@@ -52,17 +52,37 @@ export function updateCharacterInStrategy(
     throw new Error('Character base stats can only be edited during round 1 strategy phase');
   }
 
+  const maxHp = Math.max(0, updatedCharacter.stats.hp);
+  const maxMp = Math.max(0, updatedCharacter.stats.mp);
+  const maxEp = Math.max(0, updatedCharacter.stats.ep);
+  const maxRp = Math.max(0, updatedCharacter.stats.rp);
+
   const sanitizedStats = {
-    hp: Math.max(0, updatedCharacter.stats.hp),
-    mp: Math.max(0, updatedCharacter.stats.mp),
-    ep: Math.max(0, updatedCharacter.stats.ep),
-    rp: Math.max(0, updatedCharacter.stats.rp),
+    hp: maxHp,
+    mp: maxMp,
+    ep: maxEp,
+    rp: maxRp,
+    ...(updatedCharacter.stats.initialHp !== undefined
+      ? { initialHp: Math.min(maxHp, Math.max(0, updatedCharacter.stats.initialHp)) }
+      : {}),
+    ...(updatedCharacter.stats.initialMp !== undefined
+      ? { initialMp: Math.min(maxMp, Math.max(0, updatedCharacter.stats.initialMp)) }
+      : {}),
+    ...(updatedCharacter.stats.initialEp !== undefined
+      ? { initialEp: Math.min(maxEp, Math.max(0, updatedCharacter.stats.initialEp)) }
+      : {}),
+    ...(updatedCharacter.stats.initialRp !== undefined
+      ? { initialRp: Math.min(maxRp, Math.max(0, updatedCharacter.stats.initialRp)) }
+      : {}),
     generalAtk: Math.max(0, updatedCharacter.stats.generalAtk),
     elementalAtk: {
       water: Math.max(0, updatedCharacter.stats.elementalAtk.water),
       fire: Math.max(0, updatedCharacter.stats.elementalAtk.fire),
       earth: Math.max(0, updatedCharacter.stats.elementalAtk.earth),
     },
+    ...(updatedCharacter.stats.insight !== undefined
+      ? { insight: Math.min(10, Math.max(0, Math.floor(updatedCharacter.stats.insight))) }
+      : {}),
   };
 
   const nextCharacter: Character = {
@@ -78,10 +98,10 @@ export function updateCharacterInStrategy(
       [side]: {
         ...state.fighters[side],
         character: nextCharacter,
-        hp: sanitizedStats.hp,
-        rp: sanitizedStats.rp,
-        mp: createResourceBalance(sanitizedStats.mp, 0),
-        ep: createResourceBalance(sanitizedStats.ep, 0),
+        hp: sanitizedStats.initialHp ?? sanitizedStats.hp,
+        rp: sanitizedStats.initialRp ?? sanitizedStats.rp,
+        mp: createResourceBalance(sanitizedStats.initialMp ?? sanitizedStats.mp, 0),
+        ep: createResourceBalance(sanitizedStats.initialEp ?? sanitizedStats.ep, 0),
       },
     },
   };

@@ -23,6 +23,21 @@ function parseNonNegativeInt(raw: string): number {
   return Math.floor(parsed);
 }
 
+function parseInsightLevel(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return 0;
+  }
+  return Math.min(10, Math.floor(parsed));
+}
+
+const RESOURCE_PAIR_FIELDS = [
+  { label: 'HP', maxKey: 'hp', initialKey: 'initialHp' },
+  { label: 'MP', maxKey: 'mp', initialKey: 'initialMp' },
+  { label: 'EP', maxKey: 'ep', initialKey: 'initialEp' },
+  { label: 'RP', maxKey: 'rp', initialKey: 'initialRp' },
+] as const;
+
 export function CharacterStatsEditor({
   side,
   label,
@@ -32,12 +47,40 @@ export function CharacterStatsEditor({
 }: CharacterStatsEditorProps) {
   const { stats } = character;
 
-  const updateStat = (key: 'hp' | 'mp' | 'ep' | 'rp' | 'generalAtk', value: number) => {
+  const updateStat = (key: 'generalAtk', value: number) => {
     onChange(side, {
       ...character,
       stats: {
         ...stats,
         [key]: value,
+      },
+    });
+  };
+
+  const updateResourcePair = (
+    maxKey: 'hp' | 'mp' | 'ep' | 'rp',
+    initialKey: 'initialHp' | 'initialMp' | 'initialEp' | 'initialRp',
+    kind: 'current' | 'max',
+    value: number,
+  ) => {
+    const currentMax = stats[maxKey];
+    const currentVal = stats[initialKey] ?? currentMax;
+    if (kind === 'max') {
+      onChange(side, {
+        ...character,
+        stats: {
+          ...stats,
+          [maxKey]: value,
+          [initialKey]: Math.min(currentVal, value),
+        },
+      });
+      return;
+    }
+    onChange(side, {
+      ...character,
+      stats: {
+        ...stats,
+        [initialKey]: Math.min(value, currentMax),
       },
     });
   };
@@ -74,50 +117,73 @@ export function CharacterStatsEditor({
             onChange={(e) => onChange(side, { ...character, name: e.target.value })}
           />
         </label>
-        <label className={FIELD_LABEL_CLASS}>
-          HP
-          <input
-            type="number"
-            className={FIELD_INPUT_CLASS}
-            min={0}
-            value={stats.hp}
-            disabled={disabled}
-            onChange={(e) => updateStat('hp', parseNonNegativeInt(e.target.value))}
-          />
-        </label>
-        <label className={FIELD_LABEL_CLASS}>
-          MP
-          <input
-            type="number"
-            className={FIELD_INPUT_CLASS}
-            min={0}
-            value={stats.mp}
-            disabled={disabled}
-            onChange={(e) => updateStat('mp', parseNonNegativeInt(e.target.value))}
-          />
-        </label>
-        <label className={FIELD_LABEL_CLASS}>
-          EP
-          <input
-            type="number"
-            className={FIELD_INPUT_CLASS}
-            min={0}
-            value={stats.ep}
-            disabled={disabled}
-            onChange={(e) => updateStat('ep', parseNonNegativeInt(e.target.value))}
-          />
-        </label>
-        <label className={FIELD_LABEL_CLASS}>
-          RP
-          <input
-            type="number"
-            className={FIELD_INPUT_CLASS}
-            min={0}
-            value={stats.rp}
-            disabled={disabled}
-            onChange={(e) => updateStat('rp', parseNonNegativeInt(e.target.value))}
-          />
-        </label>
+        {RESOURCE_PAIR_FIELDS.map(({ label: resLabel, maxKey, initialKey }) => {
+          const maxVal = stats[maxKey];
+          const curVal = stats[initialKey] ?? maxVal;
+          return (
+            <div key={maxKey} className="grid grid-cols-2 gap-1.5">
+              <label className={FIELD_LABEL_CLASS}>
+                當前 {resLabel}
+                <input
+                  type="number"
+                  className={FIELD_INPUT_CLASS}
+                  min={0}
+                  max={maxVal}
+                  value={curVal}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    updateResourcePair(
+                      maxKey,
+                      initialKey,
+                      'current',
+                      parseNonNegativeInt(e.target.value),
+                    )
+                  }
+                />
+              </label>
+              <label className={FIELD_LABEL_CLASS}>
+                MAX {resLabel}
+                <input
+                  type="number"
+                  className={FIELD_INPUT_CLASS}
+                  min={0}
+                  value={maxVal}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    updateResourcePair(
+                      maxKey,
+                      initialKey,
+                      'max',
+                      parseNonNegativeInt(e.target.value),
+                    )
+                  }
+                />
+              </label>
+            </div>
+          );
+        })}
+        {side === 'playerA' && (
+          <label className={FIELD_LABEL_CLASS}>
+            猜招能力 (0–10)
+            <input
+              type="number"
+              className={FIELD_INPUT_CLASS}
+              min={0}
+              max={10}
+              value={stats.insight ?? 0}
+              disabled={disabled}
+              onChange={(e) =>
+                onChange(side, {
+                  ...character,
+                  stats: {
+                    ...stats,
+                    insight: parseInsightLevel(e.target.value),
+                  },
+                })
+              }
+            />
+          </label>
+        )}
         <label className={FIELD_LABEL_CLASS}>
           通用攻擊力
           <input

@@ -142,28 +142,37 @@ export function createBattleConfig(overrides: BattleConfigOverrides = {}): Battl
 export const DEFAULT_TEST_CHARACTERS: Readonly<Record<PlayerSide, Character>> = {
   playerA: {
     id: 'char-player-a',
-    name: 'Player A',
+    name: '我方',
     stats: {
       hp: 100,
       mp: 10,
       ep: 10,
       rp: 10,
+      initialHp: 100,
+      initialMp: 10,
+      initialEp: 0,
+      initialRp: 10,
       generalAtk: 10,
       elementalAtk: {
         water: 5,
         fire: 5,
         earth: 5,
       },
+      insight: 3,
     },
   },
   playerB: {
     id: 'char-player-b',
-    name: 'Player B',
+    name: '敵方',
     stats: {
       hp: 100,
       mp: 10,
       ep: 10,
       rp: 10,
+      initialHp: 100,
+      initialMp: 10,
+      initialEp: 0,
+      initialRp: 10,
       generalAtk: 10,
       elementalAtk: {
         water: 5,

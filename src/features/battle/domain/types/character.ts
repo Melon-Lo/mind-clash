@@ -19,8 +19,15 @@ export interface CharacterStats {
   readonly mp: number;
   readonly ep: number;
   readonly rp: number;
+  /** 戰鬥開始時的當前數值（未指定時預設等於對應上限值） */
+  readonly initialHp?: number;
+  readonly initialMp?: number;
+  readonly initialEp?: number;
+  readonly initialRp?: number;
   readonly generalAtk: number;
   readonly elementalAtk: ElementalAttackStats;
+  /** 猜招能力（Insight，1–10）：決定謀略階段能偵測到的敵方資訊比例（10%–100%） */
+  readonly insight?: number;
 }
 
 /**
