@@ -1,5 +1,11 @@
 import { Droplets, Eye, Flame, Hammer, Mountain, Shield } from 'lucide-react';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from 'react';
+import {
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { getRemainingCommandPool } from '../../application/battle-planner.ts';
 import type { EnemyIntelView } from '../../application/enemy-intel.ts';
@@ -246,6 +252,74 @@ export function MobileBattleView({
   const [showEnemyIntel, setShowEnemyIntel] = useState(false);
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const eyeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const intelPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  // 敵方情資氣泡：依眼睛按鈕位置即時計算，優先往上展開；上方空間不足則往下，並始終限制在螢幕可視範圍內
+  useLayoutEffect(() => {
+    if (!showEnemyIntel) {
+      return undefined;
+    }
+    const VIEWPORT_MARGIN = 8;
+    const ANCHOR_GAP = 6;
+    const PREFERRED_WIDTH = 270;
+
+    const placePopover = () => {
+      const btn = eyeBtnRef.current;
+      const pop = intelPopoverRef.current;
+      if (!btn || !pop) {
+        return;
+      }
+      const viewportW = window.innerWidth;
+      const viewportH = window.innerHeight;
+      const anchor = btn.getBoundingClientRect();
+
+      // 先決定寬度並重設高度限制，再量測實際內容高度
+      const width = Math.min(PREFERRED_WIDTH, viewportW - VIEWPORT_MARGIN * 2);
+      pop.style.width = `${width}px`;
+      pop.style.maxHeight = 'none';
+      const contentHeight = pop.scrollHeight;
+
+      const spaceAbove = anchor.top - ANCHOR_GAP - VIEWPORT_MARGIN;
+      const spaceBelow = viewportH - anchor.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
+
+      let top: number;
+      let maxHeight: number | null = null;
+      if (contentHeight <= spaceAbove) {
+        top = anchor.top - ANCHOR_GAP - contentHeight;
+      } else if (contentHeight <= spaceBelow) {
+        top = anchor.bottom + ANCHOR_GAP;
+      } else if (spaceAbove >= spaceBelow) {
+        // 上下都放不下：選空間較大的一側並限制高度、內容可捲動
+        maxHeight = Math.max(80, spaceAbove);
+        top = anchor.top - ANCHOR_GAP - maxHeight;
+      } else {
+        maxHeight = Math.max(80, spaceBelow);
+        top = anchor.bottom + ANCHOR_GAP;
+      }
+      top = Math.max(VIEWPORT_MARGIN, top);
+
+      // 水平方向以按鈕右緣對齊，並夾在螢幕左右邊界之內
+      const preferredLeft = anchor.right - width;
+      const left = Math.min(
+        Math.max(VIEWPORT_MARGIN, preferredLeft),
+        viewportW - width - VIEWPORT_MARGIN,
+      );
+
+      pop.style.top = `${top}px`;
+      pop.style.left = `${left}px`;
+      pop.style.maxHeight = maxHeight === null ? 'none' : `${maxHeight}px`;
+      pop.style.visibility = 'visible';
+    };
+
+    placePopover();
+    window.addEventListener('resize', placePopover);
+    window.addEventListener('scroll', placePopover, true);
+    return () => {
+      window.removeEventListener('resize', placePopover);
+      window.removeEventListener('scroll', placePopover, true);
+    };
+  }, [showEnemyIntel, enemyIntel]);
 
   const { config, fighters, phase, roundNumber, currentSlotIndex, events, outcome } = battleState;
   const player = fighters.playerA;
@@ -806,6 +880,7 @@ export function MobileBattleView({
           {/* 右側：敵人頭上眼睛提示＋點擊後於原位彈出半透明詳細情資 */}
           <div className="relative flex flex-col items-center">
             <button
+              ref={eyeBtnRef}
               type="button"
               onClick={() => setShowEnemyIntel((prev) => !prev)}
               className="mb-1 inline-flex cursor-pointer items-center gap-1 rounded-full border border-purple-400/80 bg-purple-950/90 px-2 py-0.5 text-sm font-semibold text-purple-100 shadow-md transition-transform hover:scale-105 active:scale-95"
@@ -822,7 +897,11 @@ export function MobileBattleView({
                   onClick={() => setShowEnemyIntel(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute right-0 bottom-full z-40 mb-1.5 w-[270px] rounded-lg border-2 border-purple-400/70 bg-slate-950/85 p-2.5 text-sm text-slate-100 shadow-xl backdrop-blur-xs">
+                <div
+                  ref={intelPopoverRef}
+                  style={{ top: 0, left: 0, visibility: 'hidden' }}
+                  className="fixed z-40 overflow-y-auto rounded-lg border-2 border-purple-400/70 bg-slate-950/85 p-2.5 text-sm text-slate-100 shadow-xl backdrop-blur-xs"
+                >
                   <div className="mb-1.5 flex items-center justify-between border-b border-slate-600/70 pb-1">
                     <span className="font-bold text-rose-200">{enemy.character.name}情報</span>
                     <span className="font-mono text-sm text-purple-300">
