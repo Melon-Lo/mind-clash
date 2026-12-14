@@ -4,6 +4,10 @@ import { COMMAND_TYPES, type CommandType } from '../domain/types/command.ts';
 import type { Skill } from '../domain/types/skill.ts';
 import type { SkillPlacementInput } from './battle-planner.ts';
 
+export const ENEMY_STAT_KEYS = ['hp', 'rp', 'mp', 'ep'] as const;
+export type EnemyStatKey = (typeof ENEMY_STAT_KEYS)[number];
+const REVEALABLE_STAT_KEYS = ['rp', 'mp', 'ep'] as const;
+
 export interface EnemyRoundPlan {
   readonly planInput: {
     readonly commands: readonly CommandType[];
@@ -12,6 +16,7 @@ export interface EnemyRoundPlan {
   readonly slotRevealOrder: readonly number[];
   readonly poolRevealOrder: readonly CommandType[];
   readonly skillRevealOrder: readonly number[];
+  readonly statRevealOrder: readonly EnemyStatKey[];
 }
 
 export type EnemyPoolIntelEntry =
@@ -41,6 +46,7 @@ export interface EnemyIntelView {
   readonly slots: readonly (CommandType | null)[];
   readonly poolEntries: readonly EnemyPoolIntelEntry[];
   readonly skills: readonly EnemySkillIntelEntry[];
+  readonly revealedStats: Readonly<Record<EnemyStatKey, boolean>>;
 }
 
 function shuffleArray<T>(items: readonly T[]): T[] {
@@ -193,6 +199,7 @@ export function generateEnemyStrategyPlan(
     slotRevealOrder: shuffleArray(slotIndices),
     poolRevealOrder: shuffleArray(COMMAND_TYPES),
     skillRevealOrder: shuffleArray(skillIndices),
+    statRevealOrder: shuffleArray(REVEALABLE_STAT_KEYS),
   };
 }
 
@@ -252,9 +259,23 @@ export function buildEnemyIntelView(
     revealedSkillIndices.has(idx) ? { revealed: true, skill } : { revealed: false },
   );
 
+  // 4. 基本數值：HP 固定顯示，其餘（RP / MP / EP）依猜招能力比例揭露
+  const revealedStatCount = Math.min(
+    REVEALABLE_STAT_KEYS.length,
+    Math.round(REVEALABLE_STAT_KEYS.length * revealRatio),
+  );
+  const revealedStatSet = new Set(enemyPlan.statRevealOrder.slice(0, revealedStatCount));
+  const revealedStats: Record<EnemyStatKey, boolean> = {
+    hp: true,
+    rp: revealedStatSet.has('rp'),
+    mp: revealedStatSet.has('mp'),
+    ep: revealedStatSet.has('ep'),
+  };
+
   return {
     slots,
     poolEntries,
     skills,
+    revealedStats,
   };
 }

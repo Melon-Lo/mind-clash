@@ -160,6 +160,7 @@ export function BattleTestPanel() {
     ),
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pendingRoundEndState, setPendingRoundEndState] = useState<BattleState | null>(null);
 
   const { commands: commandsA, skillPlacements: skillsA } = derivePlanInputs(
     itemsA,
@@ -234,22 +235,53 @@ export function BattleTestPanel() {
     setBattleState(result.state);
   };
 
-  const handleStepClash = () => {
-    const res = stepClash(battleState);
-    setBattleState(res.state);
-    if (res.state.phase === 'strategy') {
+  const commitRoundEndState = (nextState: BattleState) => {
+    setPendingRoundEndState(null);
+    setBattleState(nextState);
+    if (nextState.phase === 'strategy') {
       setItemsA([]);
-      setEnemyRoundPlan(generateEnemyStrategyPlan(res.state.fighters.playerB, res.state.config));
+      setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
     }
   };
 
-  const handleRunRoundEnd = () => {
-    const res = runClashToRoundEnd(battleState);
-    setBattleState(res.state);
-    if (res.state.phase === 'strategy') {
-      setItemsA([]);
-      setEnemyRoundPlan(generateEnemyStrategyPlan(res.state.fighters.playerB, res.state.config));
+  const handleStepClash = () => {
+    if (pendingRoundEndState !== null) {
+      commitRoundEndState(pendingRoundEndState);
+      return;
     }
+
+    const res = stepClash(battleState);
+    if (res.state.phase !== 'clash') {
+      setPendingRoundEndState(res.state);
+      setBattleState({
+        ...res.state,
+        phase: 'clash',
+        roundNumber: battleState.roundNumber,
+        currentSlotIndex: battleState.totalSlots,
+        fighters: {
+          playerA: {
+            ...res.state.fighters.playerA,
+            plan: battleState.fighters.playerA.plan,
+          },
+          playerB: {
+            ...res.state.fighters.playerB,
+            plan: battleState.fighters.playerB.plan,
+          },
+        },
+      });
+      return;
+    }
+
+    setBattleState(res.state);
+  };
+
+  const handleRunRoundEnd = () => {
+    if (pendingRoundEndState !== null) {
+      commitRoundEndState(pendingRoundEndState);
+      return;
+    }
+    const res = runClashToRoundEnd(battleState);
+    commitRoundEndState(res.state);
   };
 
   const handleReset = () => {
@@ -258,6 +290,7 @@ export function BattleTestPanel() {
       playerB: battleState.fighters.playerB.character,
     };
     const nextState = resetBattle(currentCharacters, battleState.config);
+    setPendingRoundEndState(null);
     setBattleState(nextState);
     setItemsA([]);
     setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));
@@ -266,6 +299,7 @@ export function BattleTestPanel() {
 
   const handleResetAllDefaults = () => {
     const nextState = resetBattle(DEFAULT_TEST_CHARACTERS, DEFAULT_BATTLE_CONFIG);
+    setPendingRoundEndState(null);
     setBattleState(nextState);
     setItemsA([]);
     setEnemyRoundPlan(generateEnemyStrategyPlan(nextState.fighters.playerB, nextState.config));

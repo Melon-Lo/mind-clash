@@ -1,7 +1,19 @@
-import { Droplets, Eye, Flame, Hammer, Mountain, Shield } from 'lucide-react';
+import {
+  Droplets,
+  Eye,
+  Flame,
+  Hammer,
+  Mountain,
+  Pause,
+  Play,
+  Shield,
+  SkipForward,
+  StepForward,
+} from 'lucide-react';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,6 +22,7 @@ import {
 import { getRemainingCommandPool } from '../../application/battle-planner.ts';
 import type { EnemyIntelView } from '../../application/enemy-intel.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
+import type { BattleEvent } from '../../domain/types/battle-event.ts';
 import type { BattlePlan } from '../../domain/types/battle-plan.ts';
 import type { BattleState } from '../../domain/types/battle-state.ts';
 import type { Character, PlayerSide } from '../../domain/types/character.ts';
@@ -134,9 +147,9 @@ function PixelMiniBar({
 
   return (
     <div className="flex items-center gap-1.5 text-sm leading-none">
-      <span className="w-7 shrink-0 font-mono font-bold text-slate-200">{label}</span>
+      <span className="w-6 shrink-0 font-mono text-xs font-bold text-slate-200">{label}</span>
       <div
-        className={`flex h-3 flex-1 overflow-hidden rounded-xs border bg-slate-950 ${
+        className={`relative flex h-4.5 flex-1 overflow-hidden rounded-xs border bg-slate-950 ${
           isOverflow ? 'border-red-500' : 'border-slate-500/80'
         }`}
       >
@@ -154,14 +167,16 @@ function PixelMiniBar({
             style={{ width: `${reservedPct}%` }}
           />
         )}
+        <span
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs font-bold [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
+            isOverflow ? 'text-red-300' : 'text-white'
+          }`}
+        >
+          {clampedReserved > 0
+            ? `${available}(-${label}${clampedReserved})`
+            : `${current}/${safeMax}`}
+        </span>
       </div>
-      <span
-        className={`shrink-0 font-mono text-sm ${isOverflow ? 'text-red-400' : 'text-slate-200'}`}
-      >
-        {clampedReserved > 0
-          ? `${available}(-${label}${clampedReserved})`
-          : `${current}/${safeMax}`}
-      </span>
     </div>
   );
 }
@@ -250,10 +265,57 @@ export function MobileBattleView({
 }: MobileBattleViewProps) {
   const [modalMode, setModalMode] = useState<'none' | 'log' | 'config'>('none');
   const [showEnemyIntel, setShowEnemyIntel] = useState(false);
+  const [paletteTab, setPaletteTab] = useState<'all' | 'commands' | 'skills'>('all');
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
+  const [clashSubStep, setClashSubStep] = useState<'command' | 'skill'>('command');
+  const [animBeat, setAnimBeat] = useState<'reveal' | 'impact'>('impact');
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const eyeBtnRef = useRef<HTMLButtonElement | null>(null);
   const intelPopoverRef = useRef<HTMLDivElement | null>(null);
+  const handleNextStepRef = useRef<() => void>(() => {});
+
+  const currentRoundEventsForEffect = battleState.events.filter(
+    (ev) => ev.roundNumber === battleState.roundNumber,
+  );
+  const hasCurrentRoundEvent = currentRoundEventsForEffect.length > 0;
+
+  // 揭曉／施放後延遲一拍才進入傷害結算動畫（製造時間差）
+  useEffect(() => {
+    if (battleState.phase !== 'clash' || !hasCurrentRoundEvent || animBeat !== 'reveal') {
+      return undefined;
+    }
+    const beatDelay = playbackSpeed === 2 ? 240 : 450;
+    const timer = window.setTimeout(() => {
+      setAnimBeat('impact');
+    }, beatDelay);
+    return () => window.clearTimeout(timer);
+  }, [battleState.phase, hasCurrentRoundEvent, animBeat, playbackSpeed]);
+
+  // 交鋒階段若手動開啟自動播放，待該拍傷害演出完成後自動進下一步
+  useEffect(() => {
+    if (battleState.phase !== 'clash' || !isAutoPlaying) {
+      return undefined;
+    }
+    if (hasCurrentRoundEvent && animBeat === 'reveal') {
+      return undefined;
+    }
+    const baseDelay = battleState.currentSlotIndex === 0 ? 450 : 950;
+    const delay = playbackSpeed === 2 ? Math.round(baseDelay * 0.55) : baseDelay;
+    const timer = window.setTimeout(() => {
+      handleNextStepRef.current();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [
+    battleState.phase,
+    battleState.currentSlotIndex,
+    clashSubStep,
+    animBeat,
+    hasCurrentRoundEvent,
+    isAutoPlaying,
+    playbackSpeed,
+  ]);
 
   // 敵方情資氣泡：依眼睛按鈕位置即時計算，優先往上展開；上方空間不足則往下，並始終限制在螢幕可視範圍內
   useLayoutEffect(() => {
@@ -299,8 +361,8 @@ export function MobileBattleView({
       }
       top = Math.max(VIEWPORT_MARGIN, top);
 
-      // 水平方向以按鈕右緣對齊，並夾在螢幕左右邊界之內
-      const preferredLeft = anchor.right - width;
+      // 水平方向以按鈕左緣對齊，並夾在螢幕左右邊界之內
+      const preferredLeft = anchor.left;
       const left = Math.min(
         Math.max(VIEWPORT_MARGIN, preferredLeft),
         viewportW - width - VIEWPORT_MARGIN,
@@ -321,11 +383,10 @@ export function MobileBattleView({
     };
   }, [showEnemyIntel, enemyIntel]);
 
-  const { config, fighters, phase, roundNumber, currentSlotIndex, events, outcome } = battleState;
+  const { config, fighters, phase, roundNumber, events, outcome } = battleState;
   const player = fighters.playerA;
   const enemy = fighters.playerB;
   const requiredSlots = config.requiredCommandSlots;
-  const insight = Math.min(10, Math.max(0, Math.round(player.character.stats.insight ?? 0)));
 
   const placedCommands = getPlacedCommandsList(itemsA);
   const remainingPool = getRemainingCommandPool(placedCommands, config);
@@ -677,40 +738,348 @@ export function MobileBattleView({
       cursor += 1;
     }
   } else if (player.plan) {
-    for (const cmd of player.plan.commands) {
-      const isActive = phase === 'clash' && cmd.slotIndex === currentSlotIndex;
+    const roundEvents = events.filter((ev) => ev.roundNumber === roundNumber);
+    const lastRoundEv = roundEvents.length > 0 ? roundEvents[roundEvents.length - 1] : null;
+    const resolvedSlotIdx = lastRoundEv?.slotIndex ?? null;
+    const revealOnly = phase === 'clash' && clashSubStep === 'command' && animBeat === 'reveal';
+    const inSkillStep = phase === 'clash' && clashSubStep === 'skill';
+
+    const cmdOutcomeA = new Map<number, boolean>();
+    const triggeredSkillByStartA = new Map<
+      number,
+      (typeof roundEvents)[number]['fighters']['playerA']['skillEvaluations'][number]
+    >();
+    const interruptedSlotsA = new Set<number>();
+
+    for (const ev of roundEvents) {
+      const isCurrent = ev.slotIndex === resolvedSlotIdx;
+      if (phase === 'finished' || !isCurrent || !revealOnly) {
+        cmdOutcomeA.set(ev.slotIndex, ev.fighters.playerA.commandSucceeded);
+      }
+      for (const sk of ev.fighters.playerA.skillEvaluations) {
+        const showSkill =
+          phase === 'finished' || !isCurrent || (sk.triggered ? inSkillStep : !revealOnly);
+        if (showSkill) {
+          if (sk.triggered) {
+            triggeredSkillByStartA.set(sk.startSlot, sk);
+          } else {
+            for (let s = sk.startSlot; s <= sk.endSlot; s += 1) {
+              interruptedSlotsA.add(s);
+            }
+          }
+        }
+      }
+    }
+
+    let pCursor = 0;
+    while (pCursor < player.plan.commands.length) {
+      const triggeredSk = triggeredSkillByStartA.get(pCursor);
+      if (triggeredSk) {
+        const span = triggeredSk.endSlot - triggeredSk.startSlot + 1;
+        const slice = player.plan.commands.slice(pCursor, pCursor + span);
+        playerSlotNodes.push(
+          <div
+            key={`p-sk-${triggeredSk.reservationId}-${triggeredSk.startSlot}`}
+            style={{ gridColumn: `span ${span}` }}
+            className="flex h-12 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
+          >
+            <div className="truncate px-0.5 font-mono text-xs leading-none font-bold text-amber-200">
+              ✦{triggeredSk.skillName}
+            </div>
+            <div
+              className="mt-0.5 grid flex-1 gap-0.5"
+              style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
+            >
+              {slice.map((c) => {
+                const cmdSuccess = cmdOutcomeA.get(c.slotIndex);
+                const isActive = phase === 'clash' && c.slotIndex === resolvedSlotIdx;
+                return (
+                  <div
+                    key={`p-sk-cmd-${c.slotIndex}`}
+                    className={`flex items-center justify-center rounded border ${
+                      COMMAND_COLOR_CLASSES[c.commandType]
+                    } ${
+                      cmdSuccess === true
+                        ? 'brightness-115 ring-1 ring-white/80'
+                        : cmdSuccess === false
+                          ? 'opacity-35 grayscale-[40%]'
+                          : ''
+                    } ${isActive ? 'ring-2 ring-amber-300' : ''}`}
+                  >
+                    <span className="font-mono text-xs leading-none font-bold">
+                      {c.commandType}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>,
+        );
+        pCursor += span;
+        continue;
+      }
+
+      const cmd = player.plan.commands[pCursor];
+      const isActive = phase === 'clash' && cmd.slotIndex === resolvedSlotIdx;
+      const cmdSuccess = cmdOutcomeA.get(cmd.slotIndex);
+      const isInterrupted = interruptedSlotsA.has(cmd.slotIndex);
+
       playerSlotNodes.push(
         <div
           key={`p-locked-${cmd.slotIndex}`}
-          className={`flex h-12 flex-col items-center justify-center rounded-md border-2 ${
+          className={`flex h-12 flex-col items-center justify-center rounded-md border-2 transition-all duration-200 ${
             COMMAND_COLOR_CLASSES[cmd.commandType]
-          } ${cmd.isUsedBySkill ? 'ring-1 ring-cmd-skill' : ''} ${
-            isActive ? 'scale-105 ring-2 ring-amber-300' : ''
-          }`}
+          } ${
+            cmdSuccess === true
+              ? 'brightness-115 ring-1 ring-white/80 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
+              : cmdSuccess === false
+                ? 'opacity-35 grayscale-[40%]'
+                : ''
+          } ${
+            isInterrupted
+              ? 'ring-1 ring-red-500/80'
+              : cmd.isUsedBySkill
+                ? 'ring-1 ring-cmd-skill'
+                : ''
+          } ${isActive ? 'scale-105 ring-2 ring-amber-300' : ''}`}
         >
           <CommandLucideIcon commandType={cmd.commandType} className="h-4 w-4" />
           <span className="font-mono text-sm leading-none font-bold">{cmd.commandType}</span>
         </div>,
       );
+      pCursor += 1;
     }
   }
 
   const latestEvent = events.length > 0 ? events[events.length - 1] : null;
-  const latestSkillTriggered = latestEvent
-    ? [
-        ...latestEvent.fighters.playerA.skillEvaluations
-          .filter((s) => s.triggered)
-          .map((s) => `${player.character.name} 發動【${s.skillName}】`),
-        ...latestEvent.fighters.playerB.skillEvaluations
-          .filter((s) => s.triggered)
-          .map((s) => `${enemy.character.name} 發動【${s.skillName}】`),
-      ]
-    : [];
+  const currentRoundEvents = events.filter((ev) => ev.roundNumber === roundNumber);
+  const latestRoundEvent: BattleEvent | null =
+    currentRoundEvents.length > 0 ? currentRoundEvents[currentRoundEvents.length - 1] : null;
+  const activeClashSlot = phase === 'clash' ? (latestRoundEvent?.slotIndex ?? null) : null;
 
   const names: Readonly<Record<PlayerSide, string>> = {
     playerA: player.character.name,
     playerB: enemy.character.name,
   };
+
+  const triggeredSkillsInStep = latestRoundEvent
+    ? [
+        ...latestRoundEvent.fighters.playerA.skillEvaluations
+          .filter((s) => s.triggered)
+          .map((s) => ({ side: 'playerA' as const, name: names.playerA, skillName: s.skillName })),
+        ...latestRoundEvent.fighters.playerB.skillEvaluations
+          .filter((s) => s.triggered)
+          .map((s) => ({ side: 'playerB' as const, name: names.playerB, skillName: s.skillName })),
+      ]
+    : [];
+  const hasTriggeredSkillInStep = triggeredSkillsInStep.length > 0;
+  const isShowingSkillStep =
+    phase === 'clash' && clashSubStep === 'skill' && hasTriggeredSkillInStep;
+  const isRoundFinishedInClash =
+    phase === 'clash' &&
+    (battleState.currentSlotIndex >= battleState.totalSlots ||
+      battleState.outcome.status !== 'in_progress');
+  const isReadyToEndRound =
+    isRoundFinishedInClash &&
+    animBeat === 'impact' &&
+    (!hasTriggeredSkillInStep || clashSubStep === 'skill');
+
+  const handleNextStep = () => {
+    if (phase !== 'clash') {
+      return;
+    }
+    if (latestRoundEvent !== null && animBeat === 'reveal') {
+      setAnimBeat('impact');
+      return;
+    }
+    if (clashSubStep === 'command' && hasTriggeredSkillInStep) {
+      setClashSubStep('skill');
+      setAnimBeat('reveal');
+      return;
+    }
+    setClashSubStep('command');
+    setAnimBeat('reveal');
+    onStepClash();
+  };
+  useEffect(() => {
+    handleNextStepRef.current = handleNextStep;
+  });
+
+  const enemyEventData = latestRoundEvent?.fighters.playerB ?? null;
+  const playerEventData = latestRoundEvent?.fighters.playerA ?? null;
+
+  const skillDamageToEnemy = playerEventData
+    ? playerEventData.skillEvaluations
+        .filter((s) => s.triggered)
+        .reduce(
+          (sum, s) =>
+            sum +
+            s.appliedEffects.reduce(
+              (efSum, ef) => (ef.type === 'bonus_damage' ? efSum + ef.amount : efSum),
+              0,
+            ),
+          0,
+        )
+    : 0;
+  const skillDamageToPlayer = enemyEventData
+    ? enemyEventData.skillEvaluations
+        .filter((s) => s.triggered)
+        .reduce(
+          (sum, s) =>
+            sum +
+            s.appliedEffects.reduce(
+              (efSum, ef) => (ef.type === 'bonus_damage' ? efSum + ef.amount : efSum),
+              0,
+            ),
+          0,
+        )
+    : 0;
+
+  const commandDamageToEnemy = Math.max(0, -(enemyEventData?.hpDelta ?? 0) - skillDamageToEnemy);
+  const commandDamageToPlayer = Math.max(0, -(playerEventData?.hpDelta ?? 0) - skillDamageToPlayer);
+
+  const isCommandReveal = phase === 'clash' && !isShowingSkillStep && animBeat === 'reveal';
+  const isCommandImpact = phase === 'clash' && !isShowingSkillStep && animBeat === 'impact';
+  const isSkillCast = isShowingSkillStep && animBeat === 'reveal';
+  const isSkillImpact = isShowingSkillStep && animBeat === 'impact';
+
+  const displayedEnemyHp =
+    phase !== 'clash' || !enemyEventData
+      ? enemy.hp
+      : isCommandReveal
+        ? enemyEventData.before.hp
+        : isCommandImpact || isSkillCast
+          ? Math.max(0, enemyEventData.before.hp - commandDamageToEnemy)
+          : enemy.hp;
+
+  const displayedPlayerHp =
+    phase !== 'clash' || !playerEventData
+      ? player.hp
+      : isCommandReveal
+        ? playerEventData.before.hp
+        : isCommandImpact || isSkillCast
+          ? Math.max(0, playerEventData.before.hp - commandDamageToPlayer)
+          : player.hp;
+
+  const displayedEnemyRp =
+    phase === 'clash' && enemyEventData && isCommandReveal ? enemyEventData.before.rp : enemy.rp;
+  const displayedPlayerRp =
+    phase === 'clash' && playerEventData && isCommandReveal ? playerEventData.before.rp : player.rp;
+
+  const latestSkillTriggered =
+    phase === 'clash'
+      ? isShowingSkillStep
+        ? triggeredSkillsInStep.map((s) => `${s.name} 發動【${s.skillName}】`)
+        : []
+      : latestEvent
+        ? [
+            ...latestEvent.fighters.playerA.skillEvaluations
+              .filter((s) => s.triggered)
+              .map((s) => `${player.character.name} 發動【${s.skillName}】`),
+            ...latestEvent.fighters.playerB.skillEvaluations
+              .filter((s) => s.triggered)
+              .map((s) => `${enemy.character.name} 發動【${s.skillName}】`),
+          ]
+        : [];
+
+  // 產生交鋒階段下方旁白文字：區分「揭曉／傷害」與「招式施放／傷害」時間差
+  const clashNarrationLines: string[] = (() => {
+    if (!latestRoundEvent) {
+      return [`第 ${roundNumber} 回合交鋒開始！請點擊「下一步」揭曉第 1 招。`];
+    }
+    const stepPrefix = `【第 ${latestRoundEvent.slotIndex + 1} 招】`;
+    const a = latestRoundEvent.fighters.playerA;
+    const b = latestRoundEvent.fighters.playerB;
+
+    if (isShowingSkillStep) {
+      if (isSkillCast) {
+        return triggeredSkillsInStep.map(
+          (s) => `${stepPrefix}✦ ${s.name} 施放招式【${s.skillName}】…`,
+        );
+      }
+      const lines = triggeredSkillsInStep.map(
+        (s) => `${stepPrefix}✦ ${s.name} 成功發動【${s.skillName}】！`,
+      );
+      if (skillDamageToEnemy > 0) {
+        lines.push(`對 ${names.playerB} 造成 ${skillDamageToEnemy} 點招式傷害！`);
+      }
+      if (skillDamageToPlayer > 0) {
+        lines.push(`對 ${names.playerA} 造成 ${skillDamageToPlayer} 點招式傷害！`);
+      }
+      return lines;
+    }
+
+    if (isCommandReveal) {
+      return [
+        `${stepPrefix}指令揭曉：${names.playerB}[${b.commandType}] VS ${names.playerA}[${a.commandType}]！`,
+      ];
+    }
+
+    let mainLine: string;
+    if (commandDamageToEnemy > 0 && commandDamageToPlayer > 0) {
+      mainLine = `${stepPrefix}雙方互擊！${names.playerA}[${a.commandType}] 造成 ${commandDamageToEnemy} 傷，${names.playerB}[${b.commandType}] 造成 ${commandDamageToPlayer} 傷。`;
+    } else if (commandDamageToEnemy > 0) {
+      mainLine = `${stepPrefix}${names.playerA}[${a.commandType}] 擊中 ${names.playerB}[${b.commandType}]，造成 ${commandDamageToEnemy} 傷害${b.damageTaken.rpZeroMultiplierApplied ? '（破防 ×1.5！）' : '。'}`;
+    } else if (commandDamageToPlayer > 0) {
+      mainLine = `${stepPrefix}${names.playerB}[${b.commandType}] 擊中 ${names.playerA}[${a.commandType}]，造成 ${commandDamageToPlayer} 傷害${a.damageTaken.rpZeroMultiplierApplied ? '（破防 ×1.5！）' : '。'}`;
+    } else if (a.commandType === 'D' && a.commandSucceeded) {
+      mainLine = `${stepPrefix}${names.playerA} 防禦成功，擋下 ${names.playerB}[${b.commandType}]！`;
+    } else if (b.commandType === 'D' && b.commandSucceeded) {
+      mainLine = `${stepPrefix}${names.playerB} 防禦成功，擋下 ${names.playerA}[${a.commandType}]！`;
+    } else {
+      mainLine = `${stepPrefix}雙方 [${b.commandType}] 對 [${a.commandType}] 勢均力敵，未造成傷害。`;
+    }
+
+    const interruptedLines = [
+      ...a.skillEvaluations
+        .filter((s) => !s.triggered)
+        .map((s) => `⚠ ${names.playerA} 的【${s.skillName}】被打斷！`),
+      ...b.skillEvaluations
+        .filter((s) => !s.triggered)
+        .map((s) => `⚠ ${names.playerB} 的【${s.skillName}】被打斷！`),
+    ];
+
+    return [mainLine, ...interruptedLines];
+  })();
+
+  const enemyTriggeredSkill = triggeredSkillsInStep.some((s) => s.side === 'playerB');
+  const playerTriggeredSkill = triggeredSkillsInStep.some((s) => s.side === 'playerA');
+
+  const enemyAnimClass = isSkillCast
+    ? enemyTriggeredSkill
+      ? 'animate-guard-flash rounded-full'
+      : ''
+    : isSkillImpact
+      ? skillDamageToEnemy > 0
+        ? 'animate-hit-shake'
+        : ''
+      : isCommandImpact && enemyEventData
+        ? commandDamageToEnemy > 0
+          ? 'animate-hit-shake'
+          : enemyEventData.attackSucceeded
+            ? 'animate-enemy-lunge'
+            : enemyEventData.commandType === 'D' && enemyEventData.commandSucceeded
+              ? 'animate-guard-flash rounded-full'
+              : ''
+        : '';
+
+  const playerAnimClass = isSkillCast
+    ? playerTriggeredSkill
+      ? 'animate-guard-flash rounded-full'
+      : ''
+    : isSkillImpact
+      ? skillDamageToPlayer > 0
+        ? 'animate-hit-shake'
+        : ''
+      : isCommandImpact && playerEventData
+        ? commandDamageToPlayer > 0
+          ? 'animate-hit-shake'
+          : playerEventData.attackSucceeded
+            ? 'animate-hero-lunge'
+            : playerEventData.commandType === 'D' && playerEventData.commandSucceeded
+              ? 'animate-guard-flash rounded-full'
+              : ''
+        : '';
 
   return (
     <div className="mx-auto flex h-dvh w-full max-w-[440px] flex-col gap-1.5 overflow-hidden bg-[#070b1a] p-2 text-sm text-slate-100 select-none">
@@ -756,85 +1125,185 @@ export function MobileBattleView({
         </div>
       </header>
 
-      {/* 2. 頂部：敵方血條 */}
-      <section className={`shrink-0 px-2 py-1.5 ${FF6_WINDOW_CLASS}`}>
-        <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
-          <PixelMiniBar
-            label="HP"
-            current={enemy.hp}
-            max={enemy.character.stats.hp}
-            barColor="bg-emerald-500"
-          />
-          <PixelMiniBar
-            label="RP"
-            current={enemy.rp}
-            max={enemy.character.stats.rp}
-            barColor={enemy.rp === 0 ? 'bg-red-500' : 'bg-amber-400'}
-          />
-          <PixelMiniBar
-            label="MP"
-            current={enemy.mp.current}
-            max={enemy.character.stats.mp}
-            reserved={phase === 'strategy' ? 0 : enemy.mp.reserved}
-            barColor="bg-sky-500"
-          />
-          <PixelMiniBar
-            label="EP"
-            current={enemy.ep.current}
-            max={enemy.character.stats.ep}
-            reserved={phase === 'strategy' ? 0 : enemy.ep.reserved}
-            barColor="bg-violet-500"
-          />
-        </div>
-      </section>
-
-      {/* 3. 中央舞台：人物在兩側稍往下、敵人頭上放眼睛提示、中間放「交鋒！」 */}
-      <section className="relative flex min-h-0 flex-1 flex-col justify-end rounded-lg border-2 border-slate-400/70 bg-slate-950 p-2">
+      {/* 2. 中央舞台：左上角敵方精簡血條＋眼睛情資、左敵右我、中間「交鋒！」 */}
+      <section className="relative flex min-h-0 flex-1 flex-col justify-between rounded-lg border-2 border-slate-400/70 bg-slate-950 p-2">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
           <ArenaPixelBackdrop />
         </div>
 
-        {(latestSkillTriggered.length > 0 || phase === 'finished') && (
-          <div className="relative z-10 mb-auto flex justify-center">
-            {latestSkillTriggered.length > 0 && phase !== 'finished' && (
-              <div className="rounded-full border border-cmd-skill bg-slate-950/90 px-3 py-0.5 text-sm font-bold text-slate-100 shadow-md">
-                ✦ {latestSkillTriggered.join(' · ')}
+        {/* 舞台頂部：左側敵人精簡 HUD（HP/RP＋眼睛）與中央技能觸發／勝敗橫幅 */}
+        <div className="relative z-10 flex flex-col gap-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="w-full max-w-[235px] rounded-md border border-rose-400/50 bg-slate-950/80 px-2 py-1 shadow-md backdrop-blur-xs">
+              <div className="mb-1 flex items-center justify-between gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-bold text-rose-200">{enemy.character.name}</span>
+                  <span
+                    className={`shrink-0 rounded border px-1 py-0.2 font-mono text-xs font-bold ${
+                      displayedEnemyRp === 0
+                        ? 'border-red-400/80 bg-red-950/80 text-red-300'
+                        : 'border-amber-400/60 bg-amber-950/60 text-amber-200'
+                    }`}
+                  >
+                    RP {displayedEnemyRp}/{enemy.character.stats.rp}
+                  </span>
+                </div>
+                <button
+                  ref={eyeBtnRef}
+                  type="button"
+                  onClick={() => setShowEnemyIntel((prev) => !prev)}
+                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-purple-400/80 bg-purple-950/90 text-purple-100 shadow-sm transition-transform hover:scale-105 active:scale-95"
+                  title="點擊查看敵方完整狀態、指令與招式情報"
+                  aria-label="查看敵方情報"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
-            )}
-            {phase === 'finished' && (
-              <div className="rounded-full border border-amber-400 bg-slate-950/90 px-3 py-0.5 text-sm font-bold text-amber-300">
-                {outcome.status === 'winner'
-                  ? `勝利者：${names[outcome.winner]}`
-                  : '勝負未定（雙方同時 HP 歸零）'}
-              </div>
-            )}
+              <PixelMiniBar
+                label="HP"
+                current={displayedEnemyHp}
+                max={enemy.character.stats.hp}
+                barColor="bg-emerald-500"
+              />
+            </div>
           </div>
-        )}
+
+          {(latestSkillTriggered.length > 0 || phase === 'finished') && (
+            <div className="flex justify-center">
+              {latestSkillTriggered.length > 0 && phase !== 'finished' && (
+                <div className="rounded-full border border-cmd-skill bg-slate-950/90 px-3 py-0.5 text-sm font-bold text-slate-100 shadow-md">
+                  ✦ {latestSkillTriggered.join(' · ')}
+                </div>
+              )}
+              {phase === 'finished' && (
+                <div className="rounded-full border border-amber-400 bg-slate-950/90 px-3 py-0.5 text-sm font-bold text-amber-300">
+                  {outcome.status === 'winner'
+                    ? `勝利者：${names[outcome.winner]}`
+                    : '勝負未定（雙方同時 HP 歸零）'}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="relative z-10 mb-1 flex items-end justify-between gap-2 px-1">
-          {/* 左側：我方角色 */}
-          <div className="flex flex-col items-center">
-            {latestEvent && latestEvent.fighters.playerA.hpDelta < 0 && (
-              <span className="mb-0.5 rounded bg-red-950/90 px-1.5 font-mono text-sm font-bold text-red-300">
-                {latestEvent.fighters.playerA.hpDelta} HP
+          {/* 左側：敵方角色（水平翻轉朝右面對我方）＋受擊／動作動畫 */}
+          <div
+            key={`enemy-stage-${activeClashSlot ?? 'idle'}-${clashSubStep}-${animBeat}`}
+            className="flex flex-col items-center"
+          >
+            {isCommandImpact && enemyEventData && commandDamageToEnemy > 0 && (
+              <div className="animate-damage-float mb-1 flex flex-col items-center gap-0.5">
+                {enemyEventData.damageTaken.rpZeroMultiplierApplied && (
+                  <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] font-extrabold text-slate-950 shadow">
+                    BREAK ×1.5!
+                  </span>
+                )}
+                <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
+                  -{commandDamageToEnemy} HP
+                </span>
+              </div>
+            )}
+            {isSkillImpact && skillDamageToEnemy > 0 && (
+              <div className="animate-damage-float mb-1 flex flex-col items-center gap-0.5">
+                <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
+                  -{skillDamageToEnemy} HP
+                </span>
+              </div>
+            )}
+            {isCommandImpact && enemyEventData && enemyEventData.rpDelta < 0 && (
+              <span className="animate-damage-float mb-0.5 rounded bg-amber-950/90 px-1.5 font-mono text-xs font-bold text-amber-300">
+                {enemyEventData.rpDelta} RP
               </span>
             )}
-            <HeroPixelSprite className="h-16 w-16 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)]" />
+            <div className={enemyAnimClass}>
+              <EnemyPixelSprite
+                className={`${
+                  phase === 'clash' ? 'h-24 w-24' : 'h-16 w-16'
+                } -scale-x-100 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] transition-all duration-300`}
+              />
+            </div>
           </div>
 
-          {/* 雙方正中間：交鋒按鈕 */}
-          <div className="mb-1 flex flex-col items-center gap-1">
-            {latestEvent && (
-              <div className="flex items-center gap-1.5 rounded-md border border-slate-400/60 bg-slate-950/85 px-2 py-0.5">
-                <CommandLucideIcon
-                  commandType={latestEvent.fighters.playerA.commandType}
-                  className="h-4 w-4"
-                />
-                <span className="font-mono text-sm font-bold text-amber-300">VS</span>
-                <CommandLucideIcon
-                  commandType={latestEvent.fighters.playerB.commandType}
-                  className="h-4 w-4"
-                />
+          {/* 雙方正中間：謀略顯示「交鋒！」、交鋒顯示對撞卡牌或招式發動特寫、結束顯示「再戰」 */}
+          <div className="mb-1 flex flex-col items-center gap-1.5">
+            {phase === 'clash' && latestRoundEvent && isShowingSkillStep && (
+              <div
+                key={`skill-spot-${latestRoundEvent.slotIndex}`}
+                className="animate-clash-flip flex flex-col items-center gap-1 rounded-lg border-2 border-amber-300/90 bg-purple-950/90 px-3 py-2 text-center shadow-[0_0_16px_rgba(192,132,252,0.55)]"
+              >
+                <span className="text-xs font-bold tracking-wider text-amber-300">✦ 招式發動</span>
+                {triggeredSkillsInStep.map((s) => (
+                  <span
+                    key={`spot-sk-${s.side}-${s.skillName}`}
+                    className="text-sm font-extrabold text-white"
+                  >
+                    【{s.skillName}】
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {phase === 'clash' && latestRoundEvent && !isShowingSkillStep && (
+              <div
+                key={`clash-spot-${latestRoundEvent.slotIndex}-${animBeat}`}
+                className="flex items-center gap-2 rounded-lg border border-slate-500/70 bg-slate-950/80 px-2.5 py-1.5 shadow-lg backdrop-blur-xs"
+              >
+                <div
+                  className={`${
+                    isCommandReveal ? 'animate-clash-flip' : 'animate-clash-collide-left'
+                  } flex h-12 w-11 flex-col items-center justify-center rounded-md border-2 ${
+                    COMMAND_COLOR_CLASSES[latestRoundEvent.fighters.playerB.commandType]
+                  } ${
+                    isCommandImpact
+                      ? latestRoundEvent.fighters.playerB.attackSucceeded
+                        ? 'ring-2 ring-amber-300'
+                        : latestRoundEvent.fighters.playerA.attackSucceeded
+                          ? 'opacity-60'
+                          : ''
+                      : ''
+                  }`}
+                >
+                  <CommandLucideIcon
+                    commandType={latestRoundEvent.fighters.playerB.commandType}
+                    className="h-4 w-4"
+                  />
+                  <span className="font-mono text-xs font-bold">
+                    {latestRoundEvent.fighters.playerB.commandType}
+                  </span>
+                </div>
+
+                <span className="font-mono text-sm font-extrabold text-amber-300">VS</span>
+
+                <div
+                  className={`${
+                    isCommandReveal ? '' : 'animate-clash-collide-right'
+                  } flex h-12 w-11 flex-col items-center justify-center rounded-md border-2 ${
+                    COMMAND_COLOR_CLASSES[latestRoundEvent.fighters.playerA.commandType]
+                  } ${
+                    isCommandImpact
+                      ? latestRoundEvent.fighters.playerA.attackSucceeded
+                        ? 'ring-2 ring-amber-300'
+                        : latestRoundEvent.fighters.playerB.attackSucceeded
+                          ? 'opacity-60'
+                          : ''
+                      : ''
+                  }`}
+                >
+                  <CommandLucideIcon
+                    commandType={latestRoundEvent.fighters.playerA.commandType}
+                    className="h-4 w-4"
+                  />
+                  <span className="font-mono text-xs font-bold">
+                    {latestRoundEvent.fighters.playerA.commandType}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {phase === 'clash' && !latestRoundEvent && (
+              <div className="rounded-full border border-purple-400/60 bg-slate-950/85 px-3 py-1 font-mono text-xs font-bold text-purple-200">
+                交鋒準備中…
               </div>
             )}
 
@@ -842,34 +1311,26 @@ export function MobileBattleView({
               <button
                 type="button"
                 disabled={!previewPlanA.isValid}
-                onClick={onStartClash}
+                onClick={() => {
+                  setIsAutoPlaying(false);
+                  setClashSubStep('command');
+                  setAnimBeat('reveal');
+                  onStartClash();
+                }}
                 className="min-w-[96px] cursor-pointer rounded-lg border-2 border-slate-100 bg-gradient-to-b from-purple-600 to-indigo-800 px-4 py-1.5 text-base font-bold tracking-wider text-white shadow-[0_0_12px_rgba(168,85,247,0.5)] transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
               >
                 交鋒！
               </button>
             )}
-            {phase === 'clash' && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onStepClash}
-                  className="cursor-pointer rounded-md border-2 border-slate-100 bg-indigo-700 px-3 py-1 text-sm font-bold text-white active:scale-95"
-                >
-                  下一招
-                </button>
-                <button
-                  type="button"
-                  onClick={onRunRoundEnd}
-                  className="cursor-pointer rounded-md border border-slate-400 bg-slate-800 px-2.5 py-1 text-sm font-semibold text-slate-200 active:scale-95"
-                >
-                  全結算
-                </button>
-              </div>
-            )}
             {phase === 'finished' && (
               <button
                 type="button"
-                onClick={onReset}
+                onClick={() => {
+                  setIsAutoPlaying(false);
+                  setClashSubStep('command');
+                  setAnimBeat('impact');
+                  onReset();
+                }}
                 className="min-w-[96px] cursor-pointer rounded-lg border-2 border-amber-300 bg-amber-700 px-4 py-1.5 text-base font-bold text-white active:scale-95"
               >
                 再戰
@@ -877,99 +1338,42 @@ export function MobileBattleView({
             )}
           </div>
 
-          {/* 右側：敵人頭上眼睛提示＋點擊後於原位彈出半透明詳細情資 */}
-          <div className="relative flex flex-col items-center">
-            <button
-              ref={eyeBtnRef}
-              type="button"
-              onClick={() => setShowEnemyIntel((prev) => !prev)}
-              className="mb-1 inline-flex cursor-pointer items-center gap-1 rounded-full border border-purple-400/80 bg-purple-950/90 px-2 py-0.5 text-sm font-semibold text-purple-100 shadow-md transition-transform hover:scale-105 active:scale-95"
-              title="點擊查看敵方詳細指令與招式情報"
-            >
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              <span>{insight * 10}%</span>
-            </button>
-
-            {showEnemyIntel && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setShowEnemyIntel(false)}
-                  aria-hidden="true"
-                />
-                <div
-                  ref={intelPopoverRef}
-                  style={{ top: 0, left: 0, visibility: 'hidden' }}
-                  className="fixed z-40 overflow-y-auto rounded-lg border-2 border-purple-400/70 bg-slate-950/85 p-2.5 text-sm text-slate-100 shadow-xl backdrop-blur-xs"
-                >
-                  <div className="mb-1.5 flex items-center justify-between border-b border-slate-600/70 pb-1">
-                    <span className="font-bold text-rose-200">{enemy.character.name}情報</span>
-                    <span className="font-mono text-sm text-purple-300">
-                      猜招 {insight}（{insight * 10}%）
-                    </span>
-                  </div>
-
-                  <div className="mb-1 text-slate-300">擁有的指令：</div>
-                  <div className="mb-2 flex flex-wrap gap-1.5">
-                    {enemyIntel.poolEntries.map((entry, idx) =>
-                      entry.kind === 'hidden' ? (
-                        <span
-                          key={`pop-pool-${idx}`}
-                          className="rounded border border-slate-600 bg-slate-900/90 px-2 py-0.5 font-mono text-sm text-slate-400"
-                        >
-                          ? × ?
-                        </span>
-                      ) : (
-                        <span
-                          key={`pop-pool-${entry.commandType}`}
-                          className={`rounded border px-2 py-0.5 font-mono text-sm font-semibold ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
-                        >
-                          {entry.commandType} × {entry.kind === 'full' ? entry.count : '?'}
-                        </span>
-                      ),
-                    )}
-                  </div>
-
-                  <div className="mb-1 text-slate-300">擁有招式：</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {enemyIntel.skills.map((entry, idx) =>
-                      entry.revealed ? (
-                        <span
-                          key={`pop-skill-${entry.skill.id}`}
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm font-semibold ${SKILL_COLOR_CLASS}`}
-                        >
-                          <span className="text-cmd-skill">✦{entry.skill.name}</span>
-                          <span className="inline-flex items-center gap-0.5">
-                            {entry.skill.sequence.map((seqCmd, seqIdx) => (
-                              <span
-                                key={`${entry.skill.id}-pop-${seqIdx}`}
-                                className={`rounded border px-1 font-mono text-sm font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
-                              >
-                                {seqCmd}
-                              </span>
-                            ))}
-                          </span>
-                        </span>
-                      ) : (
-                        <span
-                          key={`pop-skill-${idx}`}
-                          className="rounded border border-slate-600 bg-slate-900/90 px-2 py-0.5 font-mono text-sm text-slate-400"
-                        >
-                          ???（???）
-                        </span>
-                      ),
-                    )}
-                  </div>
-                </div>
-              </>
+          {/* 右側：我方角色（水平翻轉朝左面對敵方）＋受擊／動作動畫 */}
+          <div
+            key={`player-stage-${activeClashSlot ?? 'idle'}-${clashSubStep}-${animBeat}`}
+            className="flex flex-col items-center"
+          >
+            {isCommandImpact && playerEventData && commandDamageToPlayer > 0 && (
+              <div className="animate-damage-float mb-1 flex flex-col items-center gap-0.5">
+                {playerEventData.damageTaken.rpZeroMultiplierApplied && (
+                  <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] font-extrabold text-slate-950 shadow">
+                    BREAK ×1.5!
+                  </span>
+                )}
+                <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
+                  -{commandDamageToPlayer} HP
+                </span>
+              </div>
             )}
-
-            {latestEvent && latestEvent.fighters.playerB.hpDelta < 0 && (
-              <span className="mb-0.5 rounded bg-red-950/90 px-1.5 font-mono text-sm font-bold text-red-300">
-                {latestEvent.fighters.playerB.hpDelta} HP
+            {isSkillImpact && skillDamageToPlayer > 0 && (
+              <div className="animate-damage-float mb-1 flex flex-col items-center gap-0.5">
+                <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
+                  -{skillDamageToPlayer} HP
+                </span>
+              </div>
+            )}
+            {isCommandImpact && playerEventData && playerEventData.rpDelta < 0 && (
+              <span className="animate-damage-float mb-0.5 rounded bg-amber-950/90 px-1.5 font-mono text-xs font-bold text-amber-300">
+                {playerEventData.rpDelta} RP
               </span>
             )}
-            <EnemyPixelSprite className="h-16 w-16 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)]" />
+            <div className={playerAnimClass}>
+              <HeroPixelSprite
+                className={`${
+                  phase === 'clash' ? 'h-24 w-24' : 'h-16 w-16'
+                } -scale-x-100 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] transition-all duration-300`}
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -1002,23 +1406,150 @@ export function MobileBattleView({
                   </div>
                 ),
               )
-            : enemy.plan?.commands.map((cmd) => {
-                const isActive = phase === 'clash' && cmd.slotIndex === currentSlotIndex;
-                return (
-                  <div
-                    key={`e-locked-${cmd.slotIndex}`}
-                    className={`flex h-9 items-center justify-center rounded border ${
-                      COMMAND_COLOR_CLASSES[cmd.commandType]
-                    } ${cmd.isUsedBySkill ? 'ring-1 ring-cmd-skill' : ''} ${
-                      isActive ? 'scale-105 ring-2 ring-amber-300' : ''
-                    }`}
-                  >
-                    <span className="font-mono text-sm leading-none font-bold">
-                      {cmd.commandType}
-                    </span>
-                  </div>
-                );
-              })}
+            : (() => {
+                if (!enemy.plan) {
+                  return null;
+                }
+                const cmdOutcomeB = new Map<number, boolean>();
+                const triggeredSkillByStartB = new Map<
+                  number,
+                  (typeof currentRoundEvents)[number]['fighters']['playerB']['skillEvaluations'][number]
+                >();
+                const interruptedSlotsB = new Set<number>();
+
+                for (const ev of currentRoundEvents) {
+                  const isCurr = ev.slotIndex === latestRoundEvent?.slotIndex;
+                  if (phase === 'finished' || !isCurr || !isCommandReveal) {
+                    cmdOutcomeB.set(ev.slotIndex, ev.fighters.playerB.commandSucceeded);
+                  }
+                  for (const sk of ev.fighters.playerB.skillEvaluations) {
+                    const showSk =
+                      phase === 'finished' ||
+                      !isCurr ||
+                      (sk.triggered ? isShowingSkillStep : !isCommandReveal);
+                    if (showSk) {
+                      if (sk.triggered) {
+                        triggeredSkillByStartB.set(sk.startSlot, sk);
+                      } else {
+                        for (let s = sk.startSlot; s <= sk.endSlot; s += 1) {
+                          interruptedSlotsB.add(s);
+                        }
+                      }
+                    }
+                  }
+                }
+
+                const enemyNodes: ReactNode[] = [];
+                let eCursor = 0;
+                while (eCursor < enemy.plan.commands.length) {
+                  const triggeredSk = triggeredSkillByStartB.get(eCursor);
+                  if (triggeredSk) {
+                    const span = triggeredSk.endSlot - triggeredSk.startSlot + 1;
+                    const slice = enemy.plan.commands.slice(eCursor, eCursor + span);
+                    enemyNodes.push(
+                      <div
+                        key={`e-sk-${triggeredSk.reservationId}-${triggeredSk.startSlot}`}
+                        style={{ gridColumn: `span ${span}` }}
+                        className="flex h-11 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
+                      >
+                        <div className="truncate px-0.5 font-mono text-[11px] leading-none font-bold text-amber-200">
+                          ✦{triggeredSk.skillName}
+                        </div>
+                        <div
+                          className="mt-0.5 grid flex-1 gap-0.5"
+                          style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
+                        >
+                          {slice.map((c) => {
+                            const cmdSuccess = cmdOutcomeB.get(c.slotIndex);
+                            const isJustFlipped =
+                              phase === 'clash' &&
+                              latestRoundEvent !== null &&
+                              c.slotIndex === latestRoundEvent.slotIndex;
+                            return (
+                              <div
+                                key={`e-sk-cmd-${c.slotIndex}`}
+                                className={`flex items-center justify-center rounded border ${
+                                  COMMAND_COLOR_CLASSES[c.commandType]
+                                } ${
+                                  cmdSuccess === true
+                                    ? 'brightness-115 ring-1 ring-white/80'
+                                    : cmdSuccess === false
+                                      ? 'opacity-35 grayscale-[40%]'
+                                      : ''
+                                } ${isJustFlipped ? 'ring-2 ring-amber-300' : ''}`}
+                              >
+                                <span className="font-mono text-xs leading-none font-bold">
+                                  {c.commandType}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>,
+                    );
+                    eCursor += span;
+                    continue;
+                  }
+
+                  const cmd = enemy.plan.commands[eCursor];
+                  const isRevealed =
+                    phase === 'finished' ||
+                    (latestRoundEvent !== null && cmd.slotIndex <= latestRoundEvent.slotIndex);
+                  const isJustFlipped =
+                    phase === 'clash' &&
+                    latestRoundEvent !== null &&
+                    cmd.slotIndex === latestRoundEvent.slotIndex;
+
+                  if (!isRevealed) {
+                    enemyNodes.push(
+                      <div
+                        key={`e-hidden-${cmd.slotIndex}`}
+                        className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/80 font-mono text-sm font-bold text-slate-400"
+                      >
+                        ?
+                      </div>,
+                    );
+                    eCursor += 1;
+                    continue;
+                  }
+
+                  const cmdSuccess = cmdOutcomeB.get(cmd.slotIndex);
+                  const isInterrupted = interruptedSlotsB.has(cmd.slotIndex);
+
+                  enemyNodes.push(
+                    <div
+                      key={`e-revealed-${cmd.slotIndex}`}
+                      className={`flex h-11 items-center justify-center rounded border transition-all duration-200 ${
+                        COMMAND_COLOR_CLASSES[cmd.commandType]
+                      } ${
+                        cmdSuccess === true
+                          ? 'brightness-115 ring-1 ring-white/80 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
+                          : cmdSuccess === false
+                            ? 'opacity-35 grayscale-[40%]'
+                            : ''
+                      } ${
+                        isInterrupted
+                          ? 'ring-1 ring-red-500/80'
+                          : cmd.isUsedBySkill
+                            ? 'ring-1 ring-cmd-skill'
+                            : ''
+                      } ${
+                        isJustFlipped
+                          ? isCommandReveal
+                            ? 'animate-clash-flip scale-105 ring-2 ring-amber-300'
+                            : 'scale-105 ring-2 ring-amber-300'
+                          : ''
+                      }`}
+                    >
+                      <span className="font-mono text-sm leading-none font-bold">
+                        {cmd.commandType}
+                      </span>
+                    </div>,
+                  );
+                  eCursor += 1;
+                }
+                return enemyNodes;
+              })()}
         </div>
 
         <div className="my-1 flex items-center justify-between px-0.5 text-sm">
@@ -1044,133 +1575,254 @@ export function MobileBattleView({
         </div>
       </section>
 
-      {/* 5. 底部：上方為指令集，最下方為我方 HP / RP / MP / EP 數值條 */}
+      {/* 5. 底部：謀略顯示指令集、交鋒顯示戰鬥旁白與播放控制、最下方為我方 HP / RP / MP / EP 數值條 */}
       <section className={`flex shrink-0 flex-col gap-1.5 p-2 ${FF6_WINDOW_CLASS}`}>
-        {submitError && <div className="text-sm text-red-400">{submitError}</div>}
-
-        <div
-          className={`flex flex-col gap-1.5 rounded-md border p-1.5 ${
-            dragState?.hasMoved && dragState.isRemoveZone
-              ? 'border-red-500 bg-red-950/40'
-              : 'border-slate-600/70 bg-slate-950/60'
-          }`}
-        >
-          {dragState?.hasMoved && dragState.isRemoveZone && (
-            <div className="text-center text-sm font-bold text-red-300">放開即可移出指令順序</div>
-          )}
-
-          <div className="flex flex-wrap gap-1.5">
-            {COMMAND_TYPES.flatMap((cmd) => {
-              const count = Math.max(0, remainingPool[cmd]);
-              const epCost = config.ep.commandCost[cmd];
-              const hasEp = epCost <= availableEp;
-              const hasSlot = findFirstAvailableSlot(itemsA, 1, requiredSlots) !== null;
-              const canAdd = phase === 'strategy' && hasEp && hasSlot;
-
-              return Array.from({ length: count }, (_, copyIdx) => (
-                <button
-                  key={`m-cmd-${cmd}-${copyIdx}`}
-                  type="button"
-                  disabled={!canAdd}
-                  onPointerDown={(e) => {
-                    if (!canAdd) return;
-                    startPointerDrag(e, {
-                      kind: 'palette-command',
-                      commandType: cmd,
-                      length: 1,
-                      isSkill: false,
-                      label: cmd,
-                    });
-                  }}
-                  onPointerMove={movePointerDrag}
-                  onPointerUp={endPointerDrag}
-                  onPointerCancel={() => setDragState(null)}
-                  className={`flex touch-none items-center gap-1 rounded border px-2 py-1 text-sm font-bold transition-transform active:scale-95 disabled:opacity-40 ${
-                    COMMAND_COLOR_CLASSES[cmd]
-                  } ${!hasEp ? 'border-red-500!' : ''}`}
-                >
-                  <CommandLucideIcon commandType={cmd} className="h-4 w-4" />
-                  <span className="font-mono">{cmd}</span>
-                  {epCost > 0 && <span className="font-mono text-sm opacity-90">-EP{epCost}</span>}
-                </button>
-              ));
-            })}
-          </div>
-
-          {config.skills.some(
-            (skill) => countPossibleSkillFormations(skill.sequence, remainingPool) > 0,
-          ) && (
-            <div className="flex flex-wrap gap-1.5">
-              {config.skills.flatMap((skill) => {
-                const formationCount = countPossibleSkillFormations(skill.sequence, remainingPool);
-                if (formationCount <= 0) {
-                  return [];
-                }
-                const epCost = getSequenceEpCost(skill.sequence, config);
-                const hasMp = skill.mpCost <= availableMp;
-                const hasEp = epCost <= availableEp;
-                const hasSlot =
-                  findFirstAvailableSlot(itemsA, skill.sequence.length, requiredSlots) !== null;
-                const canAdd = phase === 'strategy' && hasMp && hasEp && hasSlot;
-
-                return Array.from({ length: formationCount }, (_, copyIdx) => (
-                  <button
-                    key={`m-skill-${skill.id}-${copyIdx}`}
-                    type="button"
-                    disabled={!canAdd}
-                    onPointerDown={(e) => {
-                      if (!canAdd) return;
-                      startPointerDrag(e, {
-                        kind: 'palette-skill',
-                        skill,
-                        length: skill.sequence.length,
-                        isSkill: true,
-                        label: `✦${skill.name}`,
-                      });
-                    }}
-                    onPointerMove={movePointerDrag}
-                    onPointerUp={endPointerDrag}
-                    onPointerCancel={() => setDragState(null)}
-                    className={`flex touch-none items-center gap-1.5 rounded border px-2 py-1 text-sm font-bold transition-transform active:scale-95 disabled:opacity-40 ${SKILL_COLOR_CLASS} ${
-                      !hasMp || !hasEp ? 'border-red-500!' : ''
-                    }`}
-                  >
-                    <span className="text-cmd-skill">✦{skill.name}</span>
-                    <span className="inline-flex items-center gap-1">
-                      {skill.sequence.map((seqCmd, seqIdx) => (
-                        <span
-                          key={`${skill.id}-${copyIdx}-${seqIdx}`}
-                          className={`rounded border px-1 font-mono text-sm font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
-                        >
-                          {seqCmd}
-                        </span>
-                      ))}
-                    </span>
-                    {skill.mpCost > 0 && (
-                      <span className="font-mono text-sm text-sky-300">-MP{skill.mpCost}</span>
-                    )}
-                    {epCost > 0 && (
-                      <span className="font-mono text-sm text-violet-300">-EP{epCost}</span>
-                    )}
-                  </button>
-                ));
-              })}
+        {phase === 'strategy' && (
+          <>
+            <div className="flex items-center justify-between gap-2 px-0.5 text-sm">
+              <span className="font-bold text-slate-200">指令集</span>
+              <div className="inline-flex rounded border border-slate-600/80 bg-slate-950/80 p-0.5 text-xs">
+                {(
+                  [
+                    { id: 'all', label: '全部' },
+                    { id: 'commands', label: '指令' },
+                    { id: 'skills', label: '招式' },
+                  ] as const
+                ).map((tab) => {
+                  const active = paletteTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPaletteTab(tab.id)}
+                      className={`cursor-pointer rounded-xs px-2 py-0.5 font-semibold transition-colors ${
+                        active
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )}
-        </div>
+            {submitError && <div className="px-0.5 text-xs text-red-400">{submitError}</div>}
+
+            <div
+              className={`relative h-28 overflow-hidden rounded-md border ${
+                dragState?.hasMoved && dragState.isRemoveZone
+                  ? 'border-red-500 bg-red-950/40'
+                  : 'border-slate-600/70 bg-slate-950/60'
+              }`}
+            >
+              {dragState?.hasMoved && dragState.isRemoveZone && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-red-950/85 text-sm font-bold text-red-200 backdrop-blur-[1px]">
+                  放開即可移出指令順序
+                </div>
+              )}
+
+              <div className="flex h-full flex-col gap-1.5 overflow-y-auto p-1.5">
+                {(paletteTab === 'all' || paletteTab === 'commands') && (
+                  <div className="grid grid-cols-5 gap-1">
+                    {COMMAND_TYPES.map((cmd) => {
+                      const count = Math.max(0, remainingPool[cmd]);
+                      const epCost = config.ep.commandCost[cmd];
+                      const hasEp = epCost <= availableEp;
+                      const hasSlot = findFirstAvailableSlot(itemsA, 1, requiredSlots) !== null;
+                      const canAdd = count > 0 && hasEp && hasSlot;
+
+                      return (
+                        <button
+                          key={`m-cmd-${cmd}`}
+                          type="button"
+                          disabled={!canAdd}
+                          onPointerDown={(e) => {
+                            if (!canAdd) return;
+                            startPointerDrag(e, {
+                              kind: 'palette-command',
+                              commandType: cmd,
+                              length: 1,
+                              isSkill: false,
+                              label: cmd,
+                            });
+                          }}
+                          onPointerMove={movePointerDrag}
+                          onPointerUp={endPointerDrag}
+                          onPointerCancel={() => setDragState(null)}
+                          className={`flex touch-none flex-col items-center justify-center rounded border px-1 py-1 text-xs font-bold transition-transform active:scale-95 disabled:opacity-40 ${
+                            COMMAND_COLOR_CLASSES[cmd]
+                          } ${count > 0 && !hasEp ? 'border-red-500!' : ''}`}
+                        >
+                          <div className="flex items-center gap-0.5">
+                            <CommandLucideIcon commandType={cmd} className="h-3.5 w-3.5" />
+                            <span className="font-mono text-sm leading-none">{cmd}</span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] leading-none opacity-90">
+                            <span>×{count}</span>
+                            {epCost > 0 && <span>-EP{epCost}</span>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {(paletteTab === 'all' || paletteTab === 'skills') &&
+                  (config.skills.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {config.skills.map((skill) => {
+                        const formationCount = countPossibleSkillFormations(
+                          skill.sequence,
+                          remainingPool,
+                        );
+                        const epCost = getSequenceEpCost(skill.sequence, config);
+                        const hasMp = skill.mpCost <= availableMp;
+                        const hasEp = epCost <= availableEp;
+                        const hasSlot =
+                          findFirstAvailableSlot(itemsA, skill.sequence.length, requiredSlots) !==
+                          null;
+                        const canAdd = formationCount > 0 && hasMp && hasEp && hasSlot;
+
+                        return (
+                          <button
+                            key={`m-skill-${skill.id}`}
+                            type="button"
+                            disabled={!canAdd}
+                            onPointerDown={(e) => {
+                              if (!canAdd) return;
+                              startPointerDrag(e, {
+                                kind: 'palette-skill',
+                                skill,
+                                length: skill.sequence.length,
+                                isSkill: true,
+                                label: `✦${skill.name}`,
+                              });
+                            }}
+                            onPointerMove={movePointerDrag}
+                            onPointerUp={endPointerDrag}
+                            onPointerCancel={() => setDragState(null)}
+                            className={`flex touch-none items-center gap-1.5 rounded border px-2 py-1 text-sm font-bold transition-transform active:scale-95 disabled:opacity-40 ${SKILL_COLOR_CLASS} ${
+                              formationCount > 0 && (!hasMp || !hasEp) ? 'border-red-500!' : ''
+                            }`}
+                          >
+                            <span className="text-cmd-skill">✦{skill.name}</span>
+                            <span className="inline-flex items-center gap-1">
+                              {skill.sequence.map((seqCmd, seqIdx) => (
+                                <span
+                                  key={`${skill.id}-${seqIdx}`}
+                                  className={`rounded border px-1 font-mono text-xs font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                                >
+                                  {seqCmd}
+                                </span>
+                              ))}
+                            </span>
+                            <span className="font-mono text-xs opacity-90">×{formationCount}</span>
+                            {skill.mpCost > 0 && (
+                              <span className="font-mono text-xs text-sky-300">
+                                -MP{skill.mpCost}
+                              </span>
+                            )}
+                            {epCost > 0 && (
+                              <span className="font-mono text-xs text-violet-300">-EP{epCost}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    paletteTab === 'skills' && (
+                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                        目前沒有設定招式
+                      </div>
+                    )
+                  ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {phase === 'clash' && (
+          <div className="flex flex-col gap-1.5 rounded-md border border-slate-600/80 bg-slate-950/75 p-2">
+            <div className="min-h-[42px] space-y-0.5 text-xs leading-relaxed text-slate-100">
+              {clashNarrationLines.map((line, idx) => (
+                <p
+                  key={`narration-${latestRoundEvent?.slotIndex ?? 'start'}-${idx}`}
+                  className={idx > 0 ? 'font-semibold text-amber-200' : ''}
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-1.5 border-t border-slate-700/70 pt-1.5">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAutoPlaying((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-500 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-100 hover:border-slate-300"
+                >
+                  {isAutoPlaying ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>暫停</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>自動</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlaybackSpeed((prev) => (prev === 1 ? 2 : 1))}
+                  className="cursor-pointer rounded border border-slate-500 bg-slate-900 px-2 py-1 font-mono text-xs font-bold text-amber-200 hover:border-slate-300"
+                >
+                  {playbackSpeed}×
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded border-2 px-3 py-1 text-sm font-bold text-white shadow active:scale-95 ${
+                    isReadyToEndRound
+                      ? 'border-amber-300 bg-amber-600'
+                      : 'border-indigo-300 bg-indigo-600'
+                  }`}
+                >
+                  <StepForward className="h-4 w-4" aria-hidden="true" />
+                  <span>{isReadyToEndRound ? '結束回合' : '下一步'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAutoPlaying(false);
+                    setClashSubStep('command');
+                    onRunRoundEnd();
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-400 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 active:scale-95"
+                >
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>全結算</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pt-0.5">
           <PixelMiniBar
             label="HP"
-            current={player.hp}
+            current={displayedPlayerHp}
             max={player.character.stats.hp}
             barColor="bg-emerald-500"
           />
           <PixelMiniBar
             label="RP"
-            current={player.rp}
+            current={displayedPlayerRp}
             max={player.character.stats.rp}
-            barColor={player.rp === 0 ? 'bg-red-500' : 'bg-amber-400'}
+            barColor={displayedPlayerRp === 0 ? 'bg-red-500' : 'bg-amber-400'}
           />
           <PixelMiniBar
             label="MP"
@@ -1188,6 +1840,113 @@ export function MobileBattleView({
           />
         </div>
       </section>
+
+      {/* 敵方情資氣泡（置於最外層避免受舞台內 z-10 stacking context 遮擋） */}
+      {showEnemyIntel && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setShowEnemyIntel(false)}
+            aria-hidden="true"
+          />
+          <div
+            ref={intelPopoverRef}
+            style={{ top: 0, left: 0, visibility: 'hidden' }}
+            className="fixed z-50 overflow-y-auto rounded-lg border-2 border-purple-400/70 bg-slate-950/95 p-2.5 text-sm text-slate-100 shadow-xl backdrop-blur-xs"
+          >
+            <div className="mb-2 border-b border-slate-600/70 pb-1">
+              <span className="font-bold text-rose-200">{enemy.character.name}情報</span>
+            </div>
+
+            <div className="mb-2.5 grid grid-cols-2 gap-x-3 gap-y-1 rounded border border-slate-700/80 bg-slate-900/70 px-2 py-1.5 font-mono text-sm">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-bold text-emerald-300">HP</span>
+                <span className={enemyIntel.revealedStats.hp ? 'text-slate-100' : 'text-slate-400'}>
+                  {enemyIntel.revealedStats.hp
+                    ? `${enemy.hp} / ${enemy.character.stats.hp}`
+                    : '??? / ???'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-bold text-amber-300">RP</span>
+                <span className={enemyIntel.revealedStats.rp ? 'text-slate-100' : 'text-slate-400'}>
+                  {enemyIntel.revealedStats.rp
+                    ? `${enemy.rp} / ${enemy.character.stats.rp}`
+                    : '??? / ???'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-bold text-sky-300">MP</span>
+                <span className={enemyIntel.revealedStats.mp ? 'text-slate-100' : 'text-slate-400'}>
+                  {enemyIntel.revealedStats.mp
+                    ? `${enemy.mp.current} / ${enemy.character.stats.mp}`
+                    : '??? / ???'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-bold text-violet-300">EP</span>
+                <span className={enemyIntel.revealedStats.ep ? 'text-slate-100' : 'text-slate-400'}>
+                  {enemyIntel.revealedStats.ep
+                    ? `${enemy.ep.current} / ${enemy.character.stats.ep}`
+                    : '??? / ???'}
+                </span>
+              </div>
+            </div>
+
+            <div className="mb-1 text-slate-300">擁有的指令：</div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {enemyIntel.poolEntries.map((entry, idx) =>
+                entry.kind === 'hidden' ? (
+                  <span
+                    key={`pop-pool-${idx}`}
+                    className="rounded border border-slate-600 bg-slate-900/90 px-2 py-0.5 font-mono text-sm text-slate-400"
+                  >
+                    ? × ?
+                  </span>
+                ) : (
+                  <span
+                    key={`pop-pool-${entry.commandType}`}
+                    className={`rounded border px-2 py-0.5 font-mono text-sm font-semibold ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
+                  >
+                    {entry.commandType} × {entry.kind === 'full' ? entry.count : '?'}
+                  </span>
+                ),
+              )}
+            </div>
+
+            <div className="mb-1 text-slate-300">擁有招式：</div>
+            <div className="flex flex-wrap gap-1.5">
+              {enemyIntel.skills.map((entry, idx) =>
+                entry.revealed ? (
+                  <span
+                    key={`pop-skill-${entry.skill.id}`}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm font-semibold ${SKILL_COLOR_CLASS}`}
+                  >
+                    <span className="text-cmd-skill">✦{entry.skill.name}</span>
+                    <span className="inline-flex items-center gap-0.5">
+                      {entry.skill.sequence.map((seqCmd, seqIdx) => (
+                        <span
+                          key={`${entry.skill.id}-pop-${seqIdx}`}
+                          className={`rounded border px-1 font-mono text-sm font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                        >
+                          {seqCmd}
+                        </span>
+                      ))}
+                    </span>
+                  </span>
+                ) : (
+                  <span
+                    key={`pop-skill-${idx}`}
+                    className="rounded border border-slate-600 bg-slate-900/90 px-2 py-0.5 font-mono text-sm text-slate-400"
+                  >
+                    ???（???）
+                  </span>
+                ),
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* 拖曳中的跟隨浮動預覽 */}
       {dragState?.hasMoved && (

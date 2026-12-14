@@ -65,3 +65,153 @@ body {
 #root {
   @apply w-full max-w-[1400px] mx-auto text-left min-h-svh flex flex-col box-border;
 }
+
+@keyframes clashCardFlip {
+  0% {
+    transform: perspective(500px) rotateY(180deg) scale(0.85);
+    filter: brightness(0.6);
+  }
+  50% {
+    transform: perspective(500px) rotateY(90deg) scale(1.12);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: perspective(500px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes clashCollideLeft {
+  0% {
+    transform: translateX(-18px) scale(0.9);
+    opacity: 0.5;
+  }
+  55% {
+    transform: translateX(4px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes clashCollideRight {
+  0% {
+    transform: translateX(18px) scale(0.9);
+    opacity: 0.5;
+  }
+  55% {
+    transform: translateX(-4px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes enemyLungeRight {
+  0% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(22px) scale(1.06);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes heroLungeLeft {
+  0% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(-22px) scale(1.06);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes hitShake {
+  0%,
+  100% {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  20% {
+    transform: translateX(-6px);
+    filter: brightness(1.4) drop-shadow(0 0 8px rgba(248, 113, 113, 0.9));
+  }
+  45% {
+    transform: translateX(6px);
+    filter: brightness(1.3) drop-shadow(0 0 8px rgba(248, 113, 113, 0.8));
+  }
+  70% {
+    transform: translateX(-4px);
+  }
+}
+
+@keyframes damageFloat {
+  0% {
+    transform: translateY(8px) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(-6px) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14px) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes guardFlash {
+  0% {
+    transform: scale(0.85);
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 16px 4px rgba(250, 204, 21, 0.55);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0);
+  }
+}
+
+.animate-clash-flip {
+  animation: clashCardFlip 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-clash-collide-left {
+  animation: clashCollideLeft 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-clash-collide-right {
+  animation: clashCollideRight 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-enemy-lunge {
+  animation: enemyLungeRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hero-lunge {
+  animation: heroLungeLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hit-shake {
+  animation: hitShake 0.42s ease-out both;
+}
+
+.animate-damage-float {
+  animation: damageFloat 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-guard-flash {
+  animation: guardFlash 0.45s ease-out both;
+}
