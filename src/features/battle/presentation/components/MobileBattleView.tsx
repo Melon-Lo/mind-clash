@@ -19,6 +19,8 @@ import {
   useState,
 } from 'react';
 
+import { SpriteEffect } from '@/components/SpriteEffect.tsx';
+
 import { getRemainingCommandPool } from '../../application/battle-planner.ts';
 import type { EnemyIntelView } from '../../application/enemy-intel.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
@@ -40,6 +42,7 @@ import {
   getSequenceEpCost,
   type SequenceItem,
 } from '../utils/sequence-items.ts';
+import { type ActiveStageVfx, resolveActiveStageVfx } from '../utils/skill-vfx.ts';
 import { COMMAND_COLOR_CLASSES, SKILL_COLOR_CLASS } from '../utils/ui-styles.ts';
 import { BattleConfigEditor } from './BattleConfigEditor.tsx';
 import { BattleEventLog } from './BattleEventLog.tsx';
@@ -942,6 +945,25 @@ export function MobileBattleView({
   const isCommandImpact = phase === 'clash' && !isShowingSkillStep && animBeat === 'impact';
   const isSkillCast = isShowingSkillStep && animBeat === 'reveal';
   const isSkillImpact = isShowingSkillStep && animBeat === 'impact';
+  const stageVfx = resolveActiveStageVfx({
+    playerEvaluations: playerEventData?.skillEvaluations ?? [],
+    enemyEvaluations: enemyEventData?.skillEvaluations ?? [],
+    beat: isSkillCast ? 'reveal' : isSkillImpact ? 'impact' : null,
+  });
+  const renderStageVfx = (effects: readonly ActiveStageVfx[]) =>
+    effects.map((vfx) => (
+      <SpriteEffect
+        key={vfx.key}
+        src={vfx.src}
+        frames={vfx.frames}
+        columns={vfx.columns}
+        rows={vfx.rows}
+        frameSequence={vfx.frameSequence}
+        fps={vfx.fps}
+        size={vfx.size ?? (phase === 'clash' ? 112 : 80)}
+        className={`absolute inset-0 z-20 m-auto ${vfx.className ?? ''}`}
+      />
+    ));
 
   const displayedEnemyHp =
     phase !== 'clash' || !enemyEventData
@@ -1216,12 +1238,13 @@ export function MobileBattleView({
                 {enemyEventData.rpDelta} RP
               </span>
             )}
-            <div className={enemyAnimClass}>
+            <div className={`relative ${enemyAnimClass}`}>
               <EnemyPixelSprite
                 className={`${
                   phase === 'clash' ? 'h-24 w-24' : 'h-16 w-16'
                 } -scale-x-100 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] transition-all duration-300`}
               />
+              {renderStageVfx(stageVfx.playerB)}
             </div>
           </div>
 
@@ -1367,12 +1390,13 @@ export function MobileBattleView({
                 {playerEventData.rpDelta} RP
               </span>
             )}
-            <div className={playerAnimClass}>
+            <div className={`relative ${playerAnimClass}`}>
               <HeroPixelSprite
                 className={`${
                   phase === 'clash' ? 'h-24 w-24' : 'h-16 w-16'
                 } -scale-x-100 drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] transition-all duration-300`}
               />
+              {renderStageVfx(stageVfx.playerA)}
             </div>
           </div>
         </div>
