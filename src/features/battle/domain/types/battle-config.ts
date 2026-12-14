@@ -3,6 +3,13 @@ import type { Command, CommandPool, CommandType } from './command.ts';
 import type { Skill } from './skill.ts';
 
 /**
+ * 支援的戰鬥場地識別碼。
+ */
+export const BATTLE_LOCATION_IDS = ['forest'] as const;
+
+export type BattleLocationId = (typeof BATTLE_LOCATION_IDS)[number];
+
+/**
  * 雙方每回合固定需排滿的最少指令格數（依戰鬥難度增減，至少 6 格）。
  */
 export const MIN_REQUIRED_COMMAND_SLOTS = 6;
@@ -57,6 +64,8 @@ export interface EpInteractionConfig {
  * 戰鬥系統完整設定結構，注入核心引擎以確保規則與數值資料分離。
  */
 export interface BattleConfig {
+  /** 戰鬥場地識別碼（預設為 'forest'） */
+  readonly location?: BattleLocationId;
   /** 每回合雙方必須固定排滿的指令格數（不可多亦不可少，至少 6 格） */
   readonly requiredCommandSlots: number;
   /** 雙方謀略階段可用的指令庫數量上限 */

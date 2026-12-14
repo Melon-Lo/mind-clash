@@ -5,6 +5,15 @@
 @import 'tailwindcss';
 @config '../tailwind.config.ts';
 
+@font-face {
+  font-family: 'Cubic 11';
+  src: url('https://cdn.jsdelivr.net/gh/ACh-K/Cubic-11@main/fonts/web/Cubic_11.woff2')
+    format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --text: #6b6375;
   --text-h: #08060d;
@@ -23,9 +32,9 @@
   --cmd-b: #9333ea;  /* B 紫色 */
   --cmd-skill: #64748b; /* 招式 銀色 */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --sans: 'Silkscreen', 'Cubic 11', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Silkscreen', 'Cubic 11', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'Silkscreen', 'Cubic 11', ui-monospace, Consolas, monospace;
 
   font: 16px/150% var(--sans);
   color-scheme: light dark;
@@ -68,16 +77,13 @@ body {
 
 @keyframes clashCardFlip {
   0% {
-    transform: perspective(500px) rotateY(180deg) scale(0.85);
-    filter: brightness(0.6);
+    transform: perspective(600px) rotateY(180deg) scale(0.88);
   }
   50% {
-    transform: perspective(500px) rotateY(90deg) scale(1.12);
-    filter: brightness(1.3);
+    transform: perspective(600px) rotateY(90deg) scale(1.12);
   }
   100% {
-    transform: perspective(500px) rotateY(0deg) scale(1);
-    filter: brightness(1);
+    transform: perspective(600px) rotateY(0deg) scale(1);
   }
 }
 
@@ -111,46 +117,26 @@ body {
   }
 }
 
-@keyframes enemyLungeRight {
-  0% {
-    transform: translateX(0);
-  }
-  35% {
-    transform: translateX(22px) scale(1.06);
-  }
-  100% {
-    transform: translateX(0) scale(1);
-  }
-}
-
-@keyframes heroLungeLeft {
-  0% {
-    transform: translateX(0);
-  }
-  35% {
-    transform: translateX(-22px) scale(1.06);
-  }
-  100% {
-    transform: translateX(0) scale(1);
-  }
-}
-
 @keyframes hitShake {
-  0%,
+  0% {
+    transform: translateX(0);
+    filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(255, 255, 255, 0.95));
+  }
+  18% {
+    transform: translateX(-6px);
+    filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(255, 255, 255, 0.9));
+  }
+  40% {
+    transform: translateX(6px);
+    filter: brightness(1.6) drop-shadow(0 0 4px rgba(255, 255, 255, 0.5));
+  }
+  68% {
+    transform: translateX(-4px);
+    filter: brightness(1);
+  }
   100% {
     transform: translateX(0);
     filter: brightness(1);
-  }
-  20% {
-    transform: translateX(-6px);
-    filter: brightness(1.4) drop-shadow(0 0 8px rgba(248, 113, 113, 0.9));
-  }
-  45% {
-    transform: translateX(6px);
-    filter: brightness(1.3) drop-shadow(0 0 8px rgba(248, 113, 113, 0.8));
-  }
-  70% {
-    transform: translateX(-4px);
   }
 }
 
@@ -169,23 +155,22 @@ body {
   }
 }
 
-@keyframes guardFlash {
-  0% {
-    transform: scale(0.85);
-    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75);
-  }
-  50% {
-    transform: scale(1.04);
-    box-shadow: 0 0 16px 4px rgba(250, 204, 21, 0.55);
-  }
-  100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0);
-  }
-}
-
 .animate-clash-flip {
   animation: clashCardFlip 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.card-flip-3d {
+  transform-style: preserve-3d;
+}
+
+.card-face-front {
+  transform: rotateY(0deg);
+  backface-visibility: hidden;
+}
+
+.card-face-back {
+  backface-visibility: hidden;
+  transform: rotateY(180deg);
 }
 
 .animate-clash-collide-left {
@@ -196,14 +181,6 @@ body {
   animation: clashCollideRight 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-enemy-lunge {
-  animation: enemyLungeRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-hero-lunge {
-  animation: heroLungeLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 .animate-hit-shake {
   animation: hitShake 0.42s ease-out both;
 }
@@ -212,6 +189,100 @@ body {
   animation: damageFloat 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-guard-flash {
-  animation: guardFlash 0.45s ease-out both;
+@keyframes goldButtonGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 12px rgba(251, 191, 36, 0.65),
+      0 0 24px rgba(245, 158, 11, 0.35),
+      inset 0 2px 2px rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 20px rgba(253, 224, 71, 0.95),
+      0 0 36px rgba(245, 158, 11, 0.65),
+      inset 0 2px 4px rgba(255, 255, 255, 0.85);
+  }
+}
+
+@keyframes goldShineSweep {
+  0% {
+    transform: translateX(-140%) rotate(25deg);
+  }
+  45%,
+  100% {
+    transform: translateX(220%) rotate(25deg);
+  }
+}
+
+.btn-clash-gold {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 48%, #b45309 100%);
+  border: 2px solid #fef3c7;
+  color: #451a03;
+  text-shadow: 0 1px 0 rgba(255, 251, 235, 0.6);
+}
+
+.btn-clash-gold:not(:disabled) {
+  animation: goldButtonGlow 2.2s ease-in-out infinite;
+}
+
+.btn-clash-gold:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: 0;
+  width: 45%;
+  height: 180%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  animation: goldShineSweep 2.8s ease-in-out infinite;
+}
+
+.btn-clash-gold:disabled {
+  box-shadow: none;
+}
+
+.pixel-banner {
+  border-radius: 0;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #fbbf24;
+  box-shadow:
+    0 0 0 2px #090d16,
+    0 4px 0 2px rgba(0, 0, 0, 0.55),
+    inset 0 2px 0 rgba(254, 243, 199, 0.25);
+  text-shadow: 2px 2px 0 #090d16;
+}
+
+.pixel-btn-rematch {
+  border-radius: 0;
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  border: 2px solid #fef3c7;
+  color: #fffbeb;
+  text-shadow: 1px 1px 0 #451a03;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.35),
+    inset -2px -2px 0 rgba(69, 26, 3, 0.45),
+    0 0 0 2px #090d16,
+    0 4px 0 0 #090d16;
+  transition: transform 80ms steps(2), filter 120ms ease;
+}
+
+.pixel-btn-rematch:hover {
+  filter: brightness(1.1);
+}
+
+.pixel-btn-rematch:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.25),
+    inset -2px -2px 0 rgba(69, 26, 3, 0.45),
+    0 0 0 2px #090d16,
+    0 2px 0 0 #090d16;
 }

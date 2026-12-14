@@ -1,6 +1,7 @@
 import {
   type AttributeAdvantageMap,
   type BattleConfig,
+  type BattleLocationId,
   type DamageConfig,
   type EpInteractionConfig,
   MIN_REQUIRED_COMMAND_SLOTS,
@@ -73,6 +74,7 @@ export const DEFAULT_EP_INTERACTION_CONFIG: EpInteractionConfig = {
  * 預設完整戰鬥設定。
  */
 export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
+  location: 'forest',
   requiredCommandSlots: DEFAULT_REQUIRED_COMMAND_SLOTS,
   commandPool: DEFAULT_COMMAND_POOL,
   commands: DEFAULT_COMMANDS,
@@ -87,6 +89,7 @@ export const DEFAULT_BATTLE_CONFIG: BattleConfig = {
  * 建立自訂或覆寫部分參數的 BattleConfig（供單元測試與測試介面動態調整參數使用）。
  */
 export interface BattleConfigOverrides {
+  readonly location?: BattleLocationId;
   readonly requiredCommandSlots?: number;
   readonly commandPool?: BattleConfig['commandPool'];
   readonly commands?: BattleConfig['commands'];
@@ -111,6 +114,7 @@ export function createBattleConfig(overrides: BattleConfigOverrides = {}): Battl
   }
 
   return {
+    location: overrides.location ?? DEFAULT_BATTLE_CONFIG.location,
     requiredCommandSlots,
     commandPool: overrides.commandPool ?? DEFAULT_BATTLE_CONFIG.commandPool,
     commands: overrides.commands ?? DEFAULT_BATTLE_CONFIG.commands,

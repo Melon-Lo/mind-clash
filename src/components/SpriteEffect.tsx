@@ -11,6 +11,8 @@ export interface SpriteEffectProps extends SpriteGridConfig {
   size?: number | { width: number; height: number };
   /** 是否循環播放（預設 false，播完一次後觸發 onComplete） */
   loop?: boolean;
+  /** 非循環模式下，播完最後一幀後是否停留在最後一幀（預設 false） */
+  holdLastFrame?: boolean;
   /** 是否使用像素風銳利縮放（預設 true） */
   pixelated?: boolean;
   /** 額外樣式類別（例如定位用 absolute） */
@@ -32,6 +34,7 @@ export function SpriteEffect({
   fps = 16,
   size = 96,
   loop = false,
+  holdLastFrame = false,
   pixelated = true,
   className = '',
   onComplete,
@@ -39,7 +42,7 @@ export function SpriteEffect({
   const plan = createSpriteSlicePlan({ frames, columns, rows, frameSequence });
   const totalSteps = plan.sequence.length;
 
-  const signature = `${src}:${plan.cols}:${plan.rows}:${plan.sequence.join(',')}:${loop}`;
+  const signature = `${src}:${plan.cols}:${plan.rows}:${plan.sequence.join(',')}:${loop}:${holdLastFrame}`;
   const [state, setState] = useState({ signature, step: 0 });
   const step = state.signature === signature ? state.step : 0;
 
@@ -51,6 +54,11 @@ export function SpriteEffect({
 
   useEffect(() => {
     if (totalSteps <= 0 || fps <= 0) {
+      return;
+    }
+
+    if (!loop && holdLastFrame && step >= totalSteps - 1) {
+      onCompleteRef.current?.();
       return;
     }
 
@@ -71,13 +79,14 @@ export function SpriteEffect({
     }, 1000 / fps);
 
     return () => window.clearTimeout(timer);
-  }, [step, totalSteps, fps, loop, signature]);
+  }, [step, totalSteps, fps, loop, holdLastFrame, signature]);
 
-  if (totalSteps <= 0 || (!loop && step >= totalSteps)) {
+  if (totalSteps <= 0 || (!loop && !holdLastFrame && step >= totalSteps)) {
     return null;
   }
 
-  const cellIndex = plan.sequence[step] ?? 0;
+  const clampedStep = !loop && holdLastFrame ? Math.min(step, totalSteps - 1) : step;
+  const cellIndex = plan.sequence[clampedStep] ?? 0;
   const col = cellIndex % plan.cols;
   const row = Math.floor(cellIndex / plan.cols);
 

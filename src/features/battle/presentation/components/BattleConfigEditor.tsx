@@ -1,8 +1,14 @@
 import { useState } from 'react';
 
 import { createBattleConfig, DEFAULT_BATTLE_CONFIG } from '../../config/battle-config.ts';
-import { type BattleConfig, MIN_REQUIRED_COMMAND_SLOTS } from '../../domain/types/battle-config.ts';
+import {
+  BATTLE_LOCATION_IDS,
+  type BattleConfig,
+  type BattleLocationId,
+  MIN_REQUIRED_COMMAND_SLOTS,
+} from '../../domain/types/battle-config.ts';
 import { COMMAND_TYPES, type CommandType } from '../../domain/types/command.ts';
+import { STAGE_BACKGROUNDS } from '../utils/stage-backgrounds.ts';
 import {
   BTN_SM_CLASS,
   COMMAND_COLOR_CLASSES,
@@ -106,6 +112,26 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
               回合固定格數與指令庫上限
             </h4>
             <div className="grid grid-cols-2 gap-2">
+              <label className={FIELD_LABEL_CLASS}>
+                戰鬥地點
+                <select
+                  className={FIELD_INPUT_CLASS}
+                  value={config.location ?? 'forest'}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    onChange({
+                      ...config,
+                      location: e.target.value as BattleLocationId,
+                    });
+                  }}
+                >
+                  {BATTLE_LOCATION_IDS.map((locId) => (
+                    <option key={locId} value={locId}>
+                      {STAGE_BACKGROUNDS[locId].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className={FIELD_LABEL_CLASS}>
                 固定指令格數 (≥ 6)
                 <input
