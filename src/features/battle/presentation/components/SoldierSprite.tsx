@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import attack1Src from '@/assets/characters/soldier/attack_1.png';
 import attack2Src from '@/assets/characters/soldier/attack_2.png';
@@ -7,6 +7,7 @@ import blockSrc from '@/assets/characters/soldier/block.png';
 import deathSrc from '@/assets/characters/soldier/death.png';
 import hurtSrc from '@/assets/characters/soldier/hurt.png';
 import idleSrc from '@/assets/characters/soldier/idle.png';
+import { preloadSpriteImages } from '@/components/sprite-cache.ts';
 import { SpriteEffect } from '@/components/SpriteEffect.tsx';
 
 export type SoldierAction =
@@ -29,6 +30,8 @@ const SOLDIER_SHEETS: Readonly<Record<SoldierAction, SoldierSpriteSheetConfig>> 
   hurt: { src: hurtSrc, frames: 8, fps: 14, loop: false },
   death: { src: deathSrc, frames: 15, fps: 12, loop: false, holdLastFrame: true },
 };
+
+const SOLDIER_SHEET_SRCS = Object.values(SOLDIER_SHEETS).map((sheet) => sheet.src);
 
 interface SoldierSpriteProps {
   /** 目前應播放的角色動作 */
@@ -56,22 +59,26 @@ export function SoldierSprite({
 }: SoldierSpriteProps) {
   const [completedKey, setCompletedKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    preloadSpriteImages(SOLDIER_SHEET_SRCS);
+  }, []);
+
   const isOneShot = action !== 'idle' && action !== 'death';
   const effectiveAction: SoldierAction = isOneShot && completedKey === actionKey ? 'idle' : action;
   const sheet = SOLDIER_SHEETS[effectiveAction];
   const scale = isClash ? 2.2 : 1.8;
   const scaleX = facing === 'left' ? -scale : scale;
+  const resetKey =
+    effectiveAction === 'idle' ? 'idle' : effectiveAction === 'death' ? 'death' : actionKey;
 
   return (
     <div
-      className="pointer-events-none origin-bottom transition-transform duration-300"
-      style={{ transform: `scaleX(${scaleX}) scaleY(${scale})` }}
+      className="pointer-events-none origin-bottom transition-transform duration-300 will-change-transform"
+      style={{ transform: `scaleX(${scaleX}) scaleY(${scale}) translateZ(0)` }}
       aria-label={ariaLabel}
     >
       <SpriteEffect
-        key={
-          effectiveAction === 'idle' ? 'idle' : effectiveAction === 'death' ? 'death' : actionKey
-        }
+        resetKey={resetKey}
         src={sheet.src}
         frames={sheet.frames}
         columns={sheet.frames}

@@ -1,4 +1,4 @@
-import { type DragEvent, type ReactNode, useState } from 'react';
+﻿import { type DragEvent, type ReactNode, useState } from 'react';
 
 import {
   createDefaultCommandSequence,
@@ -71,7 +71,7 @@ const SLOT_WIDTH_PX = 84;
 const SLOT_GAP_PX = 8;
 
 const REMOVE_CIRCLE_BTN_CLASS =
-  'absolute top-1 right-1 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-500/60 bg-bg/95 text-[11px] leading-none font-bold text-red-600 shadow-xs transition-colors hover:bg-red-500 hover:text-white dark:text-red-400 dark:hover:bg-red-500 dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-40';
+  'absolute top-1 right-1 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-500/60 bg-bg/95 text-[11px] leading-none text-red-600 shadow-xs transition-colors hover:bg-red-500 hover:text-white dark:text-red-400 dark:hover:bg-red-500 dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-40';
 
 export function StrategyPlannerCard({
   label,
@@ -351,7 +351,7 @@ export function StrategyPlannerCard({
               ×
             </button>
             <div className="my-1 text-center">
-              <div className="font-mono text-base leading-tight font-bold">{item.commandType}</div>
+              <div className="font-mono text-base leading-tight">{item.commandType}</div>
               <div className="truncate text-[11px] font-medium opacity-90">{cmdDef.name}</div>
             </div>
             {epCost > 0 && (
@@ -395,7 +395,7 @@ export function StrategyPlannerCard({
             >
               ×
             </button>
-            <div className="mb-1 flex items-center gap-1.5 pr-6 pl-0.5 text-[11px] font-bold">
+            <div className="mb-1 flex items-center gap-1.5 pr-6 pl-0.5 text-[11px]">
               <span className="text-cmd-skill">✦ {skillName}</span>
               {mpCost > 0 && (
                 <span className="font-mono text-[10px] font-normal text-fg">MP {mpCost}</span>
@@ -412,7 +412,7 @@ export function StrategyPlannerCard({
                     className={`flex shrink-0 flex-col justify-center rounded-lg border-2 p-2 text-center ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                   >
                     <div className="my-1">
-                      <div className="font-mono text-base leading-tight font-bold">{seqCmd}</div>
+                      <div className="font-mono text-base leading-tight">{seqCmd}</div>
                       <div className="truncate text-[11px] font-medium opacity-90">
                         {cmdDef.name}
                       </div>
@@ -551,9 +551,7 @@ export function StrategyPlannerCard({
         >
           <span>指令集（點一下加入順序，或拖曳至上方任意槽位）</span>
           {dragPayload?.source === 'sequence' && (
-            <span className="font-semibold text-red-600 dark:text-red-400">
-              拖曳至此區域放開即可移除
-            </span>
+            <span className=" text-red-600 dark:text-red-400">拖曳至此區域放開即可移除</span>
           )}
         </div>
 
@@ -588,17 +586,15 @@ export function StrategyPlannerCard({
                         : 'cursor-not-allowed opacity-45'
                     } ${COMMAND_COLOR_CLASSES[cmd]} ${!hasEnoughEp ? 'border-red-500/70!' : ''}`}
                   >
-                    <div className="flex items-center gap-1.5 font-mono font-bold">
+                    <div className="flex items-center gap-1.5 font-mono">
                       <span>{cmd}</span>
-                      <span className="font-sans font-semibold">{def.name}</span>
+                      <span className="font-sans">{def.name}</span>
                     </div>
                     {(epCost > 0 || !hasEnoughEp) && (
                       <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px]">
                         {epCost > 0 && <span className="opacity-80">EP {epCost}</span>}
                         {!hasEnoughEp && (
-                          <span className="font-sans font-semibold text-red-600 dark:text-red-400">
-                            EP 不足
-                          </span>
+                          <span className="font-sans text-red-600 dark:text-red-400">EP 不足</span>
                         )}
                       </div>
                     )}
@@ -657,13 +653,13 @@ export function StrategyPlannerCard({
                             : 'cursor-not-allowed opacity-45'
                         } ${!hasEnoughMp || !hasEnoughEp ? 'border-red-500/70!' : ''}`}
                       >
-                        <div className="flex items-center gap-1.5 font-semibold">
+                        <div className="flex items-center gap-1.5">
                           <span className="text-cmd-skill">✦ {skill.name}</span>
                           <span className="inline-flex items-center gap-1">
                             {skill.sequence.map((seqCmd, seqIdx) => (
                               <span
                                 key={`${skill.id}-${copyIdx}-${seqIdx}`}
-                                className={`rounded border px-1 font-mono text-[11px] font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                                className={`rounded border px-1 font-mono text-[11px] ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                               >
                                 {seqCmd}
                               </span>
@@ -683,7 +679,7 @@ export function StrategyPlannerCard({
                               </span>
                             )}
                             {shortageLabel && (
-                              <span className="font-sans font-semibold text-red-600 dark:text-red-400">
+                              <span className="font-sans text-red-600 dark:text-red-400">
                                 {shortageLabel}
                               </span>
                             )}

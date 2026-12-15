@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+﻿import type { ReactNode } from 'react';
 
 import { DEFAULT_COMMANDS } from '../../config/command-config.ts';
 import type { BattleEvent, SkillEvaluationRecord } from '../../domain/types/battle-event.ts';
@@ -99,7 +99,7 @@ function SkillActivationCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className={BADGE_NEUTRAL_CLASS}>第 {roundNumber} 回合</span>
-          <span className="font-bold text-cmd-skill">✦ 招式發動</span>
+          <span className=" text-cmd-skill">✦ 招式發動</span>
           <strong className="text-fg-heading">
             {casterName} 發動【{evaluation.skillName}】
           </strong>
@@ -170,17 +170,17 @@ export function BattleEventLog({ events, names }: BattleEventLogProps) {
             <span className={BADGE_ACCENT_CLASS}>
               第 {event.roundNumber} 回合 · 槽位 #{event.slotIndex + 1}
             </span>
-            <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-fg-heading">
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-fg-heading">
               <span>{names.playerA}</span>
               <span
-                className={`inline-block rounded border px-1.5 py-0.5 font-mono text-xs font-semibold ${COMMAND_COLOR_CLASSES[dataA.commandType]}`}
+                className={`inline-block rounded border px-1.5 py-0.5 font-mono text-xs ${COMMAND_COLOR_CLASSES[dataA.commandType]}`}
               >
                 {dataA.commandType} {cmdNameA}
               </span>
               <span className={MUTED_TEXT_CLASS}>vs</span>
               <span>{names.playerB}</span>
               <span
-                className={`inline-block rounded border px-1.5 py-0.5 font-mono text-xs font-semibold ${COMMAND_COLOR_CLASSES[dataB.commandType]}`}
+                className={`inline-block rounded border px-1.5 py-0.5 font-mono text-xs ${COMMAND_COLOR_CLASSES[dataB.commandType]}`}
               >
                 {dataB.commandType} {cmdNameB}
               </span>

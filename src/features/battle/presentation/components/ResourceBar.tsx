@@ -1,4 +1,4 @@
-interface ResourceBarProps {
+﻿interface ResourceBarProps {
   readonly label: string;
   readonly current: number;
   readonly max: number;
@@ -31,10 +31,10 @@ export function ResourceBar({
     >
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
         <div className="flex items-center gap-1.5">
-          <span className="font-bold text-fg-heading">{label}</span>
+          <span className=" text-fg-heading">{label}</span>
           {clampedReserved > 0 && (
             <span
-              className={`rounded-full border px-1.5 py-0.2 font-mono text-[10px] font-semibold ${
+              className={`rounded-full border px-1.5 py-0.2 font-mono text-[10px] ${
                 isOverflow
                   ? 'border-red-500/70 bg-red-500/15 text-red-600 dark:text-red-400'
                   : 'border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-300'

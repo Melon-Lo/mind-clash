@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 
 import { createBattleConfig, DEFAULT_BATTLE_CONFIG } from '../../config/battle-config.ts';
 import {
@@ -75,9 +75,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
     <div className={PANEL_CARD_CLASS}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="m-0 text-base font-semibold text-fg-heading">
-            戰鬥規則與參數設定（測試用 Config）
-          </h3>
+          <h3 className="m-0 text-base text-fg-heading">戰鬥規則與參數設定（測試用 Config）</h3>
           <span className={MUTED_TEXT_CLASS}>
             可在此直接調整各項戰鬥數值、資源消耗與互動參數進行測試
           </span>
@@ -108,9 +106,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
       {isOpen && (
         <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
-              回合固定格數與指令庫上限
-            </h4>
+            <h4 className="mt-0 mb-2 text-[13px] text-fg-heading">回合固定格數與指令庫上限</h4>
             <div className="grid grid-cols-2 gap-2">
               <label className={FIELD_LABEL_CLASS}>
                 戰鬥地點
@@ -157,7 +153,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                   <span className="inline-flex items-center gap-1">
                     指令庫
                     <span
-                      className={`inline-block rounded border px-1 font-mono text-[11px] font-semibold ${COMMAND_COLOR_CLASSES[cmd]}`}
+                      className={`inline-block rounded border px-1 font-mono text-[11px] ${COMMAND_COLOR_CLASSES[cmd]}`}
                     >
                       {cmd}
                     </span>
@@ -185,7 +181,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
           </div>
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">傷害參數</h4>
+            <h4 className="mt-0 mb-2 text-[13px] text-fg-heading">傷害參數</h4>
             <div className="grid grid-cols-2 gap-2">
               <label className={FIELD_LABEL_CLASS}>
                 水攻擊基礎傷害
@@ -297,7 +293,7 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
           </div>
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">RP 增減參數</h4>
+            <h4 className="mt-0 mb-2 text-[13px] text-fg-heading">RP 增減參數</h4>
             <div className="grid grid-cols-2 gap-2">
               <label className={FIELD_LABEL_CLASS}>
                 同屬性雙方減少 RP
@@ -379,15 +375,13 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
           </div>
 
           <div className="rounded-lg border border-border bg-code-bg p-2.5">
-            <h4 className="mt-0 mb-2 text-[13px] font-semibold text-fg-heading">
-              EP 與招式 MP 參數
-            </h4>
+            <h4 className="mt-0 mb-2 text-[13px] text-fg-heading">EP 與招式 MP 參數</h4>
             <div className="grid grid-cols-2 gap-2">
               {COMMAND_TYPES.map((cmd: CommandType) => (
                 <label className={FIELD_LABEL_CLASS} key={`ep-${cmd}`}>
                   <span className="inline-flex items-center gap-1">
                     <span
-                      className={`inline-block rounded border px-1 font-mono text-[11px] font-semibold ${COMMAND_COLOR_CLASSES[cmd]}`}
+                      className={`inline-block rounded border px-1 font-mono text-[11px] ${COMMAND_COLOR_CLASSES[cmd]}`}
                     >
                       {cmd}
                     </span>

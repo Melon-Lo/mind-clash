@@ -1,4 +1,4 @@
-import type { EnemyIntelView } from '../../application/enemy-intel.ts';
+﻿import type { EnemyIntelView } from '../../application/enemy-intel.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
 import {
   BADGE_ACCENT_CLASS,
@@ -37,7 +37,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
               key={`intel-slot-${idx}`}
               className={`flex w-[76px] shrink-0 flex-col justify-center rounded-lg border-2 p-2 text-center ${COMMAND_COLOR_CLASSES[cmd]}`}
             >
-              <div className="font-mono text-base leading-tight font-bold">{cmd}</div>
+              <div className="font-mono text-base leading-tight">{cmd}</div>
               <div className="truncate text-[11px] font-medium opacity-90">
                 {config.commands[cmd].name}
               </div>
@@ -47,7 +47,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
               key={`intel-slot-${idx}`}
               className="flex w-[76px] shrink-0 flex-col items-center justify-center rounded-lg border-2 border-dashed border-border/80 bg-bg/60 p-2 text-center text-fg/70"
             >
-              <span className="font-mono text-base font-bold">?</span>
+              <span className="font-mono text-base">?</span>
               <span className="text-[11px]">未知</span>
             </div>
           ),
@@ -61,7 +61,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
             return (
               <span
                 key={`pool-full-${entry.commandType}`}
-                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
               >
                 {entry.commandType} × {entry.count}
               </span>
@@ -71,7 +71,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
             return (
               <span
                 key={`pool-partial-${entry.commandType}`}
-                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
               >
                 {entry.commandType} × ?
               </span>
@@ -80,7 +80,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
           return (
             <span
               key={`pool-hidden-${idx}`}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-code-bg px-2.5 py-1 font-mono text-xs font-semibold text-fg"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-code-bg px-2.5 py-1 font-mono text-xs text-fg"
             >
               ? × ?
             </span>
@@ -94,14 +94,14 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
           entry.revealed ? (
             <span
               key={`skill-revealed-${entry.skill.id}`}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${SKILL_COLOR_CLASS}`}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${SKILL_COLOR_CLASS}`}
             >
               <span className="text-cmd-skill">✦ {entry.skill.name}</span>
               <span className="inline-flex items-center gap-1">
                 {entry.skill.sequence.map((seqCmd, seqIdx) => (
                   <span
                     key={`${entry.skill.id}-${seqIdx}`}
-                    className={`rounded border px-1 font-mono text-[11px] font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                    className={`rounded border px-1 font-mono text-[11px] ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                   >
                     {seqCmd}
                   </span>
@@ -111,7 +111,7 @@ export function EnemyInsightCard({ enemyName, insight, intel, config }: EnemyIns
           ) : (
             <span
               key={`skill-hidden-${idx}`}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-code-bg px-2.5 py-1 font-mono text-xs font-semibold text-fg"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-code-bg px-2.5 py-1 font-mono text-xs text-fg"
             >
               ???（???）
             </span>

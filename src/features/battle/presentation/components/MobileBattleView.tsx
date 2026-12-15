@@ -20,7 +20,10 @@ import {
   useState,
 } from 'react';
 
+import { preloadSpriteImages } from '@/components/sprite-cache.ts';
 import { SpriteEffect } from '@/components/SpriteEffect.tsx';
+import { Toast } from '@/components/Toast.tsx';
+import { useToast } from '@/components/use-toast.ts';
 
 import { getRemainingCommandPool } from '../../application/battle-planner.ts';
 import type { EnemyIntelView } from '../../application/enemy-intel.ts';
@@ -43,7 +46,7 @@ import {
   getSequenceEpCost,
   type SequenceItem,
 } from '../utils/sequence-items.ts';
-import { type ActiveStageVfx, resolveActiveStageVfx } from '../utils/skill-vfx.ts';
+import { type ActiveStageVfx, resolveActiveStageVfx, SKILL_VFX_BY_ID } from '../utils/skill-vfx.ts';
 import { resolveStageBackground } from '../utils/stage-backgrounds.ts';
 import { COMMAND_COLOR_CLASSES, SKILL_COLOR_CLASS } from '../utils/ui-styles.ts';
 import { BattleConfigEditor } from './BattleConfigEditor.tsx';
@@ -136,7 +139,7 @@ function CommandLabel({
   readonly className?: string;
 }) {
   return (
-    <span className={`leading-none font-bold whitespace-nowrap ${className}`}>
+    <span className={`leading-none whitespace-nowrap ${className}`}>
       {getCommandText(commandType)}
     </span>
   );
@@ -202,9 +205,7 @@ function PixelMiniBar({
 
   return (
     <div className="flex items-center gap-1.5 text-sm leading-none">
-      {!hideLabel && (
-        <span className="w-6 shrink-0 font-mono text-xs font-bold text-slate-200">{label}</span>
-      )}
+      {!hideLabel && <span className="w-6 shrink-0 font-mono text-xs text-slate-200">{label}</span>}
       <div
         className={`relative flex h-4.5 flex-1 overflow-hidden rounded-xs border bg-slate-950 ${
           isOverflow ? 'border-red-500' : 'border-slate-500/80'
@@ -225,7 +226,7 @@ function PixelMiniBar({
           />
         )}
         <span
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs font-bold [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
             isOverflow ? 'text-red-300' : 'text-white'
           }`}
         >
@@ -233,6 +234,41 @@ function PixelMiniBar({
             ? `${available}(-${label}${clampedReserved})`
             : `${current}/${safeMax}`}
         </span>
+      </div>
+    </div>
+  );
+}
+
+function FighterHpRpBar({
+  hp,
+  maxHp,
+  rp,
+  maxRp,
+}: {
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly rp: number;
+  readonly maxRp: number;
+}) {
+  const rpPct = maxRp > 0 ? Math.min(100, Math.max(0, (rp / maxRp) * 100)) : 0;
+
+  return (
+    <div className="flex w-full flex-col drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]">
+      <PixelMiniBar
+        label="HP"
+        current={hp}
+        max={maxHp}
+        barColor={getHpBarColor(hp, maxHp)}
+        hideLabel
+      />
+      <div
+        className="h-[5px] w-full overflow-hidden rounded-b-xs border border-t-0 border-slate-500/80 bg-slate-950"
+        aria-label={`RP ${rp}/${maxRp}`}
+      >
+        <div
+          className={`h-full transition-all duration-150 ${rp === 0 ? 'bg-red-500' : 'bg-amber-400'}`}
+          style={{ width: `${rpPct}%` }}
+        />
       </div>
     </div>
   );
@@ -328,11 +364,21 @@ export function MobileBattleView({
   const [animBeat, setAnimBeat] = useState<'reveal' | 'impact'>('impact');
   const [hitReadyKey, setHitReadyKey] = useState<string | null>(null);
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
+  const { toast, showToast, clearToast } = useToast();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const eyeBtnRef = useRef<HTMLButtonElement | null>(null);
   const intelPopoverRef = useRef<HTMLDivElement | null>(null);
   const handleNextStepRef = useRef<() => void>(() => {});
+  const suppressNextClickRef = useRef(false);
+
+  useEffect(() => {
+    preloadSpriteImages(
+      Object.values(SKILL_VFX_BY_ID)
+        .flat()
+        .map((vfx) => vfx.src),
+    );
+  }, []);
 
   const currentRoundEventsForEffect = battleState.events.filter(
     (ev) => ev.roundNumber === battleState.roundNumber,
@@ -572,6 +618,7 @@ export function MobileBattleView({
   };
 
   const startPointerDrag = (e: ReactPointerEvent<HTMLElement>, origin: DragOrigin) => {
+    suppressNextClickRef.current = false;
     if (phase !== 'strategy') {
       return;
     }
@@ -616,6 +663,7 @@ export function MobileBattleView({
     if (!dragState) {
       return;
     }
+    suppressNextClickRef.current = true;
     const { origin, hasMoved, isRemoveZone, targetSlot, dropMode } = dragState;
     setDragState(null);
 
@@ -728,7 +776,7 @@ export function MobileBattleView({
                   e.stopPropagation();
                   removeItemByUid(item.uid);
                 }}
-                className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-400 bg-slate-950 text-sm leading-none font-bold text-red-400"
+                className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-400 bg-slate-950 text-sm leading-none text-red-400"
                 title="移除"
               >
                 ×
@@ -766,12 +814,12 @@ export function MobileBattleView({
                   e.stopPropagation();
                   removeItemByUid(item.uid);
                 }}
-                className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-400 bg-slate-950 text-sm leading-none font-bold text-red-400"
+                className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-red-400 bg-slate-950 text-sm leading-none text-red-400"
                 title="移除招式"
               >
                 ×
               </button>
-              <div className="truncate pr-4 pl-0.5 font-mono text-sm leading-none font-bold text-cmd-skill">
+              <div className="truncate pr-4 pl-0.5 font-mono text-sm leading-none text-cmd-skill">
                 ✦{skill?.name ?? item.skillId}
               </div>
               <div className="mt-0.5 grid flex-1 grid-cols-2 gap-0.5">
@@ -780,9 +828,7 @@ export function MobileBattleView({
                     key={`${item.uid}-${seqIdx}`}
                     className={`flex items-center justify-center rounded border ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                   >
-                    <span className="text-xs leading-none font-bold">
-                      {getCommandShortText(seqCmd)}
-                    </span>
+                    <span className="text-xs leading-none">{getCommandShortText(seqCmd)}</span>
                   </div>
                 ))}
               </div>
@@ -865,7 +911,7 @@ export function MobileBattleView({
             style={{ gridColumn: `span ${span}` }}
             className="flex h-12 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
           >
-            <div className="truncate px-0.5 font-mono text-xs leading-none font-bold text-amber-200">
+            <div className="truncate px-0.5 font-mono text-xs leading-none text-amber-200">
               ✦{triggeredSk.skillName}
             </div>
             <div
@@ -888,7 +934,7 @@ export function MobileBattleView({
                           : ''
                     } ${isActive ? 'ring-2 ring-amber-300' : ''}`}
                   >
-                    <span className="text-xs leading-none font-bold">
+                    <span className="text-xs leading-none">
                       {getCommandShortText(c.commandType)}
                     </span>
                   </div>
@@ -1216,11 +1262,9 @@ export function MobileBattleView({
     >
       {/* 1. 頂部 HUD */}
       <header className="flex shrink-0 items-center justify-between gap-1 px-0.5">
-        <div className="flex items-center gap-1">
-          <span className="rounded border border-slate-400/70 bg-[#172554] px-2 py-0.5 font-mono text-sm font-bold">
-            第 {roundNumber} 回合
-          </span>
-          <span className="rounded border border-purple-400/60 bg-purple-950/70 px-2 py-0.5 text-sm font-semibold text-purple-200">
+        <div className="flex items-center">
+          <span className="text-sm text-slate-100">
+            第 {roundNumber} 回合｜
             {phase === 'strategy' ? '謀略階段' : phase === 'clash' ? '交鋒階段' : '結束'}
           </span>
         </div>
@@ -1266,40 +1310,17 @@ export function MobileBattleView({
           {phase !== 'clash' && (
             <div className="flex items-start justify-between gap-2">
               <div className="w-full max-w-[225px] px-0.5 py-0.5">
-                <div className="mb-1 flex items-center justify-between gap-1.5">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate font-bold text-rose-100 [text-shadow:0_1px_3px_rgba(0,0,0,0.95),0_0_4px_rgba(0,0,0,0.9)]">
-                      {enemy.character.name}
-                    </span>
-                    <span
-                      className={`shrink-0 rounded border px-1.5 py-0.2 font-mono text-xs font-bold shadow-sm ${
-                        displayedEnemyRp === 0
-                          ? 'border-red-400/90 bg-red-950/90 text-red-200'
-                          : 'border-amber-400/80 bg-amber-950/85 text-amber-200'
-                      }`}
-                    >
-                      RP {displayedEnemyRp}/{enemy.character.stats.rp}
-                    </span>
-                  </div>
-                  <button
-                    ref={eyeBtnRef}
-                    type="button"
-                    onClick={() => setShowEnemyIntel((prev) => !prev)}
-                    className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-purple-300/85 bg-purple-950/90 text-purple-100 shadow-md transition-transform hover:scale-105 active:scale-95"
-                    title="點擊查看敵方完整狀態、指令與招式情報"
-                    aria-label="查看敵方情報"
-                  >
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                <div className="mb-1 flex items-center">
+                  <span className="truncate text-rose-100 [text-shadow:0_1px_3px_rgba(0,0,0,0.95),0_0_4px_rgba(0,0,0,0.9)]">
+                    {enemy.character.name}
+                  </span>
                 </div>
-                <div className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]">
-                  <PixelMiniBar
-                    label="HP"
-                    current={displayedEnemyHp}
-                    max={enemy.character.stats.hp}
-                    barColor={getHpBarColor(displayedEnemyHp, enemy.character.stats.hp)}
-                  />
-                </div>
+                <FighterHpRpBar
+                  hp={displayedEnemyHp}
+                  maxHp={enemy.character.stats.hp}
+                  rp={displayedEnemyRp}
+                  maxRp={enemy.character.stats.rp}
+                />
               </div>
             </div>
           )}
@@ -1311,16 +1332,11 @@ export function MobileBattleView({
                   key={`skill-spot-${latestRoundEvent.slotIndex}`}
                   className="animate-clash-flip flex flex-col items-center gap-1 text-center [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.9)]"
                 >
-                  <span className="text-xs font-bold tracking-wider text-amber-300">
-                    ✦ 招式發動
-                  </span>
+                  <span className="text-xs tracking-wider text-amber-300">✦ 招式發動</span>
                   {triggeredSkillsInStep.map((s) => {
                     const targetName = s.side === 'playerA' ? names.playerB : names.playerA;
                     return (
-                      <span
-                        key={`spot-sk-${s.side}-${s.skillName}`}
-                        className="text-sm font-extrabold text-white"
-                      >
+                      <span key={`spot-sk-${s.side}-${s.skillName}`} className="text-sm text-white">
                         {s.name} 對 {targetName} 發動【{s.skillName}】
                       </span>
                     );
@@ -1333,10 +1349,12 @@ export function MobileBattleView({
                 >
                   <div
                     className={`${
-                      isCommandReveal ? 'animate-clash-flip' : ''
+                      isCommandReveal && enemyIntel.slots[latestRoundEvent.slotIndex] === null
+                        ? 'animate-clash-flip'
+                        : ''
                     } card-flip-3d relative h-12 min-w-[68px]`}
                   >
-                    <div className="card-face-back absolute inset-0 flex items-center justify-center rounded-md border-2 border-slate-500/90 bg-slate-900 font-mono text-base font-extrabold text-slate-300 shadow-md">
+                    <div className="card-face-back absolute inset-0 flex items-center justify-center rounded-md border-2 border-slate-500/90 bg-slate-900 font-mono text-base text-slate-300 shadow-md">
                       ?
                     </div>
                     <div
@@ -1360,7 +1378,7 @@ export function MobileBattleView({
                     </div>
                   </div>
 
-                  <span className="font-mono text-sm font-extrabold text-amber-300 [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.9)]">
+                  <span className="font-mono text-sm text-amber-300 [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.9)]">
                     VS
                   </span>
 
@@ -1390,7 +1408,7 @@ export function MobileBattleView({
 
           {phase === 'finished' && (
             <div className="flex justify-center">
-              <div className="pixel-banner px-4 py-1 font-mono text-sm font-extrabold tracking-wider text-amber-300">
+              <div className="pixel-banner px-4 py-1 font-mono text-sm tracking-wider text-amber-300">
                 {outcome.status === 'winner'
                   ? `★ 勝利者：${names[outcome.winner]} ★`
                   : '★ 勝負未定（雙方 HP 歸零） ★'}
@@ -1406,28 +1424,40 @@ export function MobileBattleView({
               {isHitReady && isCommandImpact && enemyEventData && commandDamageToEnemy > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
                   {enemyEventData.damageTaken.rpZeroMultiplierApplied && (
-                    <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] font-extrabold text-slate-950 shadow">
+                    <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       BREAK ×1.5!
                     </span>
                   )}
-                  <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
-                    -{commandDamageToEnemy} HP
+                  <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                    -{commandDamageToEnemy}
                   </span>
                 </div>
               )}
               {isHitReady && isSkillImpact && skillDamageToEnemy > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
-                  <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
-                    -{skillDamageToEnemy} HP
+                  <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                    -{skillDamageToEnemy}
                   </span>
                 </div>
               )}
               {isHitReady && isCommandImpact && enemyEventData && enemyEventData.rpDelta < 0 && (
-                <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs font-bold text-amber-300">
+                <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs text-amber-300">
                   {enemyEventData.rpDelta} RP
                 </span>
               )}
             </div>
+            {phase !== 'clash' && (
+              <button
+                ref={eyeBtnRef}
+                type="button"
+                onClick={() => setShowEnemyIntel((prev) => !prev)}
+                className="absolute -top-8 left-1/2 z-30 inline-flex h-6 w-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-purple-300/85 bg-purple-950/90 text-purple-100 shadow-md transition-transform hover:scale-105 active:scale-95"
+                title="點擊查看敵方完整狀態、指令與招式情報"
+                aria-label="查看敵方情報"
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
             <div className={`relative ${enemyAnimClass}`}>
               <SoldierSprite
                 action={enemySoldierAction}
@@ -1440,12 +1470,11 @@ export function MobileBattleView({
             </div>
             {phase === 'clash' && (
               <div className="mt-1 w-24">
-                <PixelMiniBar
-                  label="HP"
-                  current={displayedEnemyHp}
-                  max={enemy.character.stats.hp}
-                  barColor={getHpBarColor(displayedEnemyHp, enemy.character.stats.hp)}
-                  hideLabel
+                <FighterHpRpBar
+                  hp={displayedEnemyHp}
+                  maxHp={enemy.character.stats.hp}
+                  rp={displayedEnemyRp}
+                  maxRp={enemy.character.stats.rp}
                 />
               </div>
             )}
@@ -1456,14 +1485,30 @@ export function MobileBattleView({
             {phase === 'strategy' && (
               <button
                 type="button"
-                disabled={!previewPlanA.isValid}
+                aria-disabled={!previewPlanA.isValid}
                 onClick={() => {
+                  if (!previewPlanA.isValid) {
+                    const placedCount = placedCommands.length;
+                    const needsMoreSlots =
+                      placedCount < requiredSlots ||
+                      previewPlanA.validationErrors.some((e) => e.code === 'INVALID_SLOT_COUNT');
+                    const reason = needsMoreSlots
+                      ? `要選滿 ${requiredSlots} 個指令才能進行交鋒（目前已選 ${placedCount}/${requiredSlots}）`
+                      : (previewPlanA.validationErrors[0]?.message ??
+                        '目前指令配置無效，無法進行交鋒');
+                    showToast(reason);
+                    return;
+                  }
                   setIsAutoPlaying(false);
                   setClashSubStep('command');
                   setAnimBeat('reveal');
                   onStartClash();
                 }}
-                className="btn-clash-gold flex h-[72px] w-[72px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full text-sm font-extrabold tracking-wider transition-all hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                className={`btn-clash-gold flex h-[72px] w-[72px] flex-col items-center justify-center gap-0.5 rounded-full text-sm tracking-wider transition-all ${
+                  previewPlanA.isValid
+                    ? 'cursor-pointer hover:brightness-110 active:scale-95'
+                    : 'cursor-not-allowed opacity-45'
+                }`}
               >
                 <Swords className="h-5 w-5" aria-hidden="true" />
                 <span>交鋒</span>
@@ -1478,7 +1523,7 @@ export function MobileBattleView({
                   setAnimBeat('impact');
                   onReset();
                 }}
-                className="pixel-btn-rematch min-w-[96px] cursor-pointer px-4 py-1.5 font-mono text-base font-extrabold tracking-wider"
+                className="pixel-btn-rematch min-w-[96px] cursor-pointer px-4 py-1.5 font-mono text-base tracking-wider"
               >
                 ▸ 再戰
               </button>
@@ -1491,24 +1536,24 @@ export function MobileBattleView({
               {isHitReady && isCommandImpact && playerEventData && commandDamageToPlayer > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
                   {playerEventData.damageTaken.rpZeroMultiplierApplied && (
-                    <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] font-extrabold text-slate-950 shadow">
+                    <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       BREAK ×1.5!
                     </span>
                   )}
-                  <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
-                    -{commandDamageToPlayer} HP
+                  <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                    -{commandDamageToPlayer}
                   </span>
                 </div>
               )}
               {isHitReady && isSkillImpact && skillDamageToPlayer > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
-                  <span className="rounded bg-red-950/95 px-2 py-0.5 font-mono text-sm font-extrabold text-red-300 ring-1 ring-red-400/70">
-                    -{skillDamageToPlayer} HP
+                  <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                    -{skillDamageToPlayer}
                   </span>
                 </div>
               )}
               {isHitReady && isCommandImpact && playerEventData && playerEventData.rpDelta < 0 && (
-                <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs font-bold text-amber-300">
+                <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs text-amber-300">
                   {playerEventData.rpDelta} RP
                 </span>
               )}
@@ -1523,12 +1568,11 @@ export function MobileBattleView({
             </div>
             {phase === 'clash' && (
               <div className="mt-1 w-24">
-                <PixelMiniBar
-                  label="HP"
-                  current={displayedPlayerHp}
-                  max={player.character.stats.hp}
-                  barColor={getHpBarColor(displayedPlayerHp, player.character.stats.hp)}
-                  hideLabel
+                <FighterHpRpBar
+                  hp={displayedPlayerHp}
+                  maxHp={player.character.stats.hp}
+                  rp={displayedPlayerRp}
+                  maxRp={player.character.stats.rp}
                 />
               </div>
             )}
@@ -1539,7 +1583,7 @@ export function MobileBattleView({
       {/* 4. 中下方：雙方指令順序上下疊加 */}
       <section className={`shrink-0 p-2 ${FF6_WINDOW_CLASS}`}>
         <div className="mb-1 flex items-center justify-between px-0.5 text-sm">
-          <span className="font-bold text-rose-200">{enemy.character.name}順序</span>
+          <span className=" text-rose-200">{enemy.character.name}順序</span>
         </div>
 
         <div
@@ -1558,7 +1602,7 @@ export function MobileBattleView({
                 ) : (
                   <div
                     key={`e-intel-${idx}`}
-                    className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/70 font-mono text-sm font-bold text-slate-400"
+                    className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/70 font-mono text-sm text-slate-400"
                   >
                     ?
                   </div>
@@ -1610,7 +1654,7 @@ export function MobileBattleView({
                         style={{ gridColumn: `span ${span}` }}
                         className="flex h-11 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
                       >
-                        <div className="truncate px-0.5 font-mono text-[11px] leading-none font-bold text-amber-200">
+                        <div className="truncate px-0.5 font-mono text-[11px] leading-none text-amber-200">
                           ✦{triggeredSk.skillName}
                         </div>
                         <div
@@ -1636,7 +1680,7 @@ export function MobileBattleView({
                                       : ''
                                 } ${isJustFlipped ? 'ring-2 ring-amber-300' : ''}`}
                               >
-                                <span className="text-xs leading-none font-bold">
+                                <span className="text-xs leading-none">
                                   {getCommandShortText(c.commandType)}
                                 </span>
                               </div>
@@ -1650,12 +1694,15 @@ export function MobileBattleView({
                   }
 
                   const cmd = enemy.plan.commands[eCursor];
+                  const isSlotPreRevealed = enemyIntel.slots[cmd.slotIndex] !== null;
                   const isRevealed =
+                    isSlotPreRevealed ||
                     phase === 'finished' ||
                     (latestRoundEvent !== null &&
                       (cmd.slotIndex < latestRoundEvent.slotIndex ||
                         (cmd.slotIndex === latestRoundEvent.slotIndex && !isCommandReveal)));
                   const isJustFlipped =
+                    !isSlotPreRevealed &&
                     phase === 'clash' &&
                     latestRoundEvent !== null &&
                     cmd.slotIndex === latestRoundEvent.slotIndex &&
@@ -1665,7 +1712,7 @@ export function MobileBattleView({
                     enemyNodes.push(
                       <div
                         key={`e-hidden-${cmd.slotIndex}`}
-                        className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/80 font-mono text-sm font-bold text-slate-400"
+                        className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/80 font-mono text-sm text-slate-400"
                       >
                         ?
                       </div>,
@@ -1683,7 +1730,7 @@ export function MobileBattleView({
                         key={`e-revealed-${cmd.slotIndex}`}
                         className="animate-clash-flip card-flip-3d relative h-11 scale-105"
                       >
-                        <div className="card-face-back absolute inset-0 flex items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/90 font-mono text-sm font-bold text-slate-400">
+                        <div className="card-face-back absolute inset-0 flex items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/90 font-mono text-sm text-slate-400">
                           ?
                         </div>
                         <div
@@ -1730,13 +1777,21 @@ export function MobileBattleView({
         </div>
 
         <div className="my-1 flex h-6 items-center justify-between px-0.5 text-sm">
-          <span className="font-bold text-sky-200">{player.character.name}順序</span>
+          <span className=" text-sky-200">{player.character.name}順序</span>
           {phase === 'strategy' && (
             <button
               type="button"
-              onClick={() => onItemsAChange([])}
-              disabled={itemsA.length === 0}
-              className="cursor-pointer rounded border border-slate-500 bg-slate-900 px-2 py-0.2 text-sm text-slate-200 disabled:opacity-40"
+              aria-disabled={itemsA.length === 0}
+              onClick={() => {
+                if (itemsA.length === 0) {
+                  showToast('目前沒有已安排的指令可清空');
+                  return;
+                }
+                onItemsAChange([]);
+              }}
+              className={`rounded border border-slate-500 bg-slate-900 px-2 py-0.2 text-sm text-slate-200 ${
+                itemsA.length === 0 ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'
+              }`}
             >
               清空
             </button>
@@ -1758,7 +1813,7 @@ export function MobileBattleView({
           {phase === 'strategy' && (
             <>
               <div className="flex shrink-0 items-center justify-between gap-2 px-0.5 text-sm">
-                <span className="font-bold text-slate-200">指令集</span>
+                <span className=" text-slate-200">指令集</span>
                 <div className="inline-flex rounded border border-slate-600/80 bg-slate-950/80 p-0.5 text-xs">
                   {(
                     [
@@ -1773,7 +1828,7 @@ export function MobileBattleView({
                         key={tab.id}
                         type="button"
                         onClick={() => setPaletteTab(tab.id)}
-                        className={`cursor-pointer rounded-xs px-2 py-0.5 font-semibold transition-colors ${
+                        className={`cursor-pointer rounded-xs px-2 py-0.5 transition-colors ${
                           active
                             ? 'bg-indigo-600 text-white'
                             : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
@@ -1797,7 +1852,7 @@ export function MobileBattleView({
                 }`}
               >
                 {dragState?.hasMoved && dragState.isRemoveZone && (
-                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-red-950/85 text-sm font-bold text-red-200 backdrop-blur-[1px]">
+                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-red-950/85 text-sm text-red-200 backdrop-blur-[1px]">
                     放開即可移出指令順序
                   </div>
                 )}
@@ -1811,13 +1866,31 @@ export function MobileBattleView({
                         const hasEp = epCost <= availableEp;
                         const hasSlot = findFirstAvailableSlot(itemsA, 1, requiredSlots) !== null;
                         const canAdd = count > 0 && hasEp && hasSlot;
+                        const disabledReason =
+                          count <= 0
+                            ? `「${getCommandText(cmd)}」指令不足`
+                            : !hasEp
+                              ? `EP 不足（需要 ${epCost}，剩餘 ${availableEp}）`
+                              : !hasSlot
+                                ? `指令欄位已滿（${requiredSlots} 格）`
+                                : null;
 
                         return (
                           <button
                             key={`m-cmd-${cmd}`}
                             type="button"
-                            disabled={!canAdd}
+                            aria-disabled={!canAdd}
+                            onClick={() => {
+                              if (suppressNextClickRef.current) {
+                                suppressNextClickRef.current = false;
+                                return;
+                              }
+                              if (disabledReason) {
+                                showToast(disabledReason);
+                              }
+                            }}
                             onPointerDown={(e) => {
+                              suppressNextClickRef.current = false;
                               if (!canAdd) return;
                               startPointerDrag(e, {
                                 kind: 'palette-command',
@@ -1830,9 +1903,11 @@ export function MobileBattleView({
                             onPointerMove={movePointerDrag}
                             onPointerUp={endPointerDrag}
                             onPointerCancel={() => setDragState(null)}
-                            className={`flex touch-none flex-col items-center justify-center rounded border px-0.5 py-1 text-xs font-bold transition-transform active:scale-95 disabled:opacity-40 ${
-                              COMMAND_COLOR_CLASSES[cmd]
-                            } ${count > 0 && !hasEp ? 'border-red-500!' : ''}`}
+                            className={`flex touch-none flex-col items-center justify-center rounded border px-0.5 py-1 text-xs transition-transform ${
+                              canAdd ? 'active:scale-95' : 'cursor-not-allowed opacity-40'
+                            } ${COMMAND_COLOR_CLASSES[cmd]} ${
+                              count > 0 && !hasEp ? 'border-red-500!' : ''
+                            }`}
                           >
                             <div className="flex items-center gap-0.5">
                               <CommandLucideIcon
@@ -1866,13 +1941,33 @@ export function MobileBattleView({
                             findFirstAvailableSlot(itemsA, skill.sequence.length, requiredSlots) !==
                             null;
                           const canAdd = formationCount > 0 && hasMp && hasEp && hasSlot;
+                          const disabledReason =
+                            formationCount <= 0
+                              ? `組成「${skill.name}」的指令不足`
+                              : !hasMp
+                                ? `MP 不足（需要 ${skill.mpCost}，剩餘 ${availableMp}）`
+                                : !hasEp
+                                  ? `EP 不足（需要 ${epCost}，剩餘 ${availableEp}）`
+                                  : !hasSlot
+                                    ? `連續空位不足（需要 ${skill.sequence.length} 格）`
+                                    : null;
 
                           return (
                             <button
                               key={`m-skill-${skill.id}`}
                               type="button"
-                              disabled={!canAdd}
+                              aria-disabled={!canAdd}
+                              onClick={() => {
+                                if (suppressNextClickRef.current) {
+                                  suppressNextClickRef.current = false;
+                                  return;
+                                }
+                                if (disabledReason) {
+                                  showToast(disabledReason);
+                                }
+                              }}
                               onPointerDown={(e) => {
+                                suppressNextClickRef.current = false;
                                 if (!canAdd) return;
                                 startPointerDrag(e, {
                                   kind: 'palette-skill',
@@ -1885,7 +1980,9 @@ export function MobileBattleView({
                               onPointerMove={movePointerDrag}
                               onPointerUp={endPointerDrag}
                               onPointerCancel={() => setDragState(null)}
-                              className={`flex touch-none items-center gap-1.5 rounded border px-2 py-1 text-sm font-bold transition-transform active:scale-95 disabled:opacity-40 ${SKILL_COLOR_CLASS} ${
+                              className={`flex touch-none items-center gap-1.5 rounded border px-2 py-1 text-sm transition-transform ${
+                                canAdd ? 'active:scale-95' : 'cursor-not-allowed opacity-40'
+                              } ${SKILL_COLOR_CLASS} ${
                                 formationCount > 0 && (!hasMp || !hasEp) ? 'border-red-500!' : ''
                               }`}
                             >
@@ -1894,7 +1991,7 @@ export function MobileBattleView({
                                 {skill.sequence.map((seqCmd, seqIdx) => (
                                   <span
                                     key={`${skill.id}-${seqIdx}`}
-                                    className={`rounded border px-1 text-xs font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                                    className={`rounded border px-1 text-xs ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                                   >
                                     {getCommandShortText(seqCmd)}
                                   </span>
@@ -1935,7 +2032,7 @@ export function MobileBattleView({
                 {clashNarrationLines.map((line, idx) => (
                   <p
                     key={`narration-${latestRoundEvent?.slotIndex ?? 'start'}-${idx}`}
-                    className={idx > 0 ? 'font-semibold text-amber-200' : ''}
+                    className={idx > 0 ? ' text-amber-200' : ''}
                   >
                     {line}
                   </p>
@@ -1946,7 +2043,7 @@ export function MobileBattleView({
                   <button
                     type="button"
                     onClick={() => setIsAutoPlaying((prev) => !prev)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-500 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-100 hover:border-slate-300"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-500 bg-slate-900 px-2 py-1 text-xs text-slate-100 hover:border-slate-300"
                   >
                     {isAutoPlaying ? (
                       <>
@@ -1963,7 +2060,7 @@ export function MobileBattleView({
                   <button
                     type="button"
                     onClick={() => setPlaybackSpeed((prev) => (prev === 1 ? 2 : 1))}
-                    className="cursor-pointer rounded border border-slate-500 bg-slate-900 px-2 py-1 font-mono text-xs font-bold text-amber-200 hover:border-slate-300"
+                    className="cursor-pointer rounded border border-slate-500 bg-slate-900 px-2 py-1 font-mono text-xs text-amber-200 hover:border-slate-300"
                   >
                     {playbackSpeed}×
                   </button>
@@ -1972,7 +2069,7 @@ export function MobileBattleView({
                   <button
                     type="button"
                     onClick={handleNextStep}
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded border-2 px-3 py-1 text-sm font-bold text-white shadow active:scale-95 ${
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded border-2 px-3 py-1 text-sm text-white shadow active:scale-95 ${
                       isReadyToEndRound
                         ? 'border-amber-300 bg-amber-600'
                         : 'border-indigo-300 bg-indigo-600'
@@ -1988,7 +2085,7 @@ export function MobileBattleView({
                       setClashSubStep('command');
                       onRunRoundEnd();
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-400 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 active:scale-95"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-400 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 active:scale-95"
                   >
                     <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>全結算</span>
@@ -2000,7 +2097,7 @@ export function MobileBattleView({
 
           {phase === 'finished' && (
             <div className="flex h-full flex-col items-center justify-center gap-1 rounded-md border border-slate-600/80 bg-slate-950/75 p-2 text-center">
-              <span className="text-sm font-bold text-amber-300">戰鬥結束</span>
+              <span className="text-sm text-amber-300">戰鬥結束</span>
               <span className="text-xs text-slate-300">
                 {outcome.status === 'winner'
                   ? `勝利者為 ${names[outcome.winner]}，點擊舞台中央「再戰」可重新開始。`
@@ -2010,7 +2107,12 @@ export function MobileBattleView({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pt-0.5">
+        <div className="relative grid grid-cols-2 gap-x-2.5 gap-y-1 pt-0.5">
+          <Toast
+            toast={toast}
+            onClose={clearToast}
+            className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
+          />
           <PixelMiniBar
             label="HP"
             current={displayedPlayerHp}
@@ -2054,12 +2156,12 @@ export function MobileBattleView({
             className="fixed z-50 overflow-y-auto rounded-lg border-2 border-purple-400/70 bg-slate-950/95 p-2.5 text-sm text-slate-100 shadow-xl backdrop-blur-xs"
           >
             <div className="mb-2 border-b border-slate-600/70 pb-1">
-              <span className="font-bold text-rose-200">{enemy.character.name}情報</span>
+              <span className=" text-rose-200">{enemy.character.name}情報</span>
             </div>
 
             <div className="mb-2.5 grid grid-cols-2 gap-x-3 gap-y-1 rounded border border-slate-700/80 bg-slate-900/70 px-2 py-1.5 font-mono text-sm">
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-emerald-300">HP</span>
+                <span className=" text-emerald-300">HP</span>
                 <span className={enemyIntel.revealedStats.hp ? 'text-slate-100' : 'text-slate-400'}>
                   {enemyIntel.revealedStats.hp
                     ? `${enemy.hp} / ${enemy.character.stats.hp}`
@@ -2067,7 +2169,7 @@ export function MobileBattleView({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-amber-300">RP</span>
+                <span className=" text-amber-300">RP</span>
                 <span className={enemyIntel.revealedStats.rp ? 'text-slate-100' : 'text-slate-400'}>
                   {enemyIntel.revealedStats.rp
                     ? `${enemy.rp} / ${enemy.character.stats.rp}`
@@ -2075,7 +2177,7 @@ export function MobileBattleView({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-sky-300">MP</span>
+                <span className=" text-sky-300">MP</span>
                 <span className={enemyIntel.revealedStats.mp ? 'text-slate-100' : 'text-slate-400'}>
                   {enemyIntel.revealedStats.mp
                     ? `${enemy.mp.current} / ${enemy.character.stats.mp}`
@@ -2083,7 +2185,7 @@ export function MobileBattleView({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-violet-300">EP</span>
+                <span className=" text-violet-300">EP</span>
                 <span className={enemyIntel.revealedStats.ep ? 'text-slate-100' : 'text-slate-400'}>
                   {enemyIntel.revealedStats.ep
                     ? `${enemy.ep.current} / ${enemy.character.stats.ep}`
@@ -2105,7 +2207,7 @@ export function MobileBattleView({
                 ) : (
                   <span
                     key={`pop-pool-${entry.commandType}`}
-                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm font-semibold ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm ${COMMAND_COLOR_CLASSES[entry.commandType]}`}
                   >
                     <CommandLabel commandType={entry.commandType} className="text-sm" />
                     <span className="font-mono">× {entry.kind === 'full' ? entry.count : '?'}</span>
@@ -2120,14 +2222,14 @@ export function MobileBattleView({
                 entry.revealed ? (
                   <span
                     key={`pop-skill-${entry.skill.id}`}
-                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm font-semibold ${SKILL_COLOR_CLASS}`}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm ${SKILL_COLOR_CLASS}`}
                   >
                     <span className="text-cmd-skill">✦{entry.skill.name}</span>
                     <span className="inline-flex items-center gap-0.5">
                       {entry.skill.sequence.map((seqCmd, seqIdx) => (
                         <span
                           key={`${entry.skill.id}-pop-${seqIdx}`}
-                          className={`rounded border px-1 text-xs font-bold ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                          className={`rounded border px-1 text-xs ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                         >
                           {getCommandShortText(seqCmd)}
                         </span>
@@ -2151,7 +2253,7 @@ export function MobileBattleView({
       {/* 拖曳中的跟隨浮動預覽 */}
       {dragState?.hasMoved && (
         <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-md border-2 border-slate-100 bg-slate-900/95 px-2.5 py-1 font-mono text-sm font-bold text-white shadow-lg"
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-md border-2 border-slate-100 bg-slate-900/95 px-2.5 py-1 font-mono text-sm text-white shadow-lg"
           style={{ left: dragState.currentX, top: dragState.currentY - 20 }}
         >
           {dragState.origin.label}

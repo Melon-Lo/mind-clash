@@ -1,4 +1,4 @@
-import type { CommandType } from '../../domain/types/command.ts';
+﻿import type { CommandType } from '../../domain/types/command.ts';
 
 /**
  * 各指令類型對應的 Tailwind 顏色樣式（對應 index.css 中的 --cmd-* 色票）。
@@ -14,7 +14,7 @@ export const COMMAND_COLOR_CLASSES: Readonly<Record<CommandType, string>> = {
 export const SKILL_COLOR_CLASS = 'border-cmd-skill/70 text-fg-heading';
 
 export const PANEL_CARD_CLASS = 'border border-border rounded-[10px] p-4 bg-bg mb-4';
-export const PANEL_TITLE_CLASS = 'mt-0 mb-3 text-base font-semibold text-fg-heading';
+export const PANEL_TITLE_CLASS = 'mt-0 mb-3 text-base text-fg-heading';
 export const TWO_COL_GRID_CLASS = 'grid grid-cols-2 gap-4 max-[960px]:grid-cols-1';
 export const MUTED_TEXT_CLASS = 'text-fg text-xs';
 
@@ -32,7 +32,7 @@ export const BTN_DANGER_CLASS =
   'border-red-600/45 text-red-600 dark:border-red-400/45 dark:text-red-400 hover:not-disabled:border-red-600 dark:hover:not-disabled:border-red-400';
 
 export const BADGE_BASE_CLASS =
-  'inline-flex items-center py-[3px] px-2.5 rounded-full text-xs font-semibold border';
+  'inline-flex items-center py-[3px] px-2.5 rounded-full text-xs border';
 export const BADGE_NEUTRAL_CLASS = `${BADGE_BASE_CLASS} border-border bg-code-bg text-fg-heading`;
 export const BADGE_ACCENT_CLASS = `${BADGE_BASE_CLASS} border-accent-border bg-accent-bg text-accent`;
 export const BADGE_WARN_CLASS = `${BADGE_BASE_CLASS} border-amber-600 bg-amber-600/15 text-amber-600 dark:border-amber-400 dark:text-amber-400`;
