@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   initializeBattle,
   resetBattle,
-  runClashToRoundEnd,
   stepClash,
   submitBattlePlans,
   updateBattleConfigInStrategy,
@@ -136,15 +135,6 @@ export function BattleTestPanel() {
     setBattleState(res.state);
   };
 
-  const handleRunRoundEnd = () => {
-    if (pendingRoundEndState !== null) {
-      commitRoundEndState(pendingRoundEndState);
-      return;
-    }
-    const res = runClashToRoundEnd(battleState);
-    commitRoundEndState(res.state);
-  };
-
   const handleReset = () => {
     const currentCharacters: Readonly<Record<PlayerSide, Character>> = {
       playerA: battleState.fighters.playerA.character,
@@ -168,7 +158,6 @@ export function BattleTestPanel() {
       onItemsAChange={setItemsA}
       onStartClash={handleStartClash}
       onStepClash={handleStepClash}
-      onRunRoundEnd={handleRunRoundEnd}
       onReset={handleReset}
       onCharacterChange={handleCharacterChange}
       onConfigChange={handleConfigChange}

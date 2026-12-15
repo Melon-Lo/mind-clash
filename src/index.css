@@ -305,3 +305,33 @@ body {
     0 0 0 2px #090d16,
     0 2px 0 0 #090d16;
 }
+
+.dark-paper-panel {
+  border-style: solid;
+  border-width: 12px 15px;
+  border-color: transparent;
+  border-image-source: url('./assets/ui/dark_paper.png');
+  border-image-slice: 44 55 43 55 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+.wood-bg-panel {
+  border-style: solid;
+  border-width: 8px 10px;
+  border-color: transparent;
+  border-image-source: url('./assets/ui/wood_bg.png');
+  border-image-slice: 16 16 16 16 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+.wood-table-panel {
+  border-style: solid;
+  border-width: 12px 12px 15px 12px;
+  border-color: transparent;
+  border-image-source: url('./assets/ui/wood_table.png');
+  border-image-slice: 85 84 103 84 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
