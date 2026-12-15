@@ -64,6 +64,14 @@ export function buildCommandClashNarrationLines(
   const commandDamageToEnemy = Math.max(0, -b.hpDelta - skillDamageToEnemy);
   const commandDamageToPlayer = Math.max(0, -a.hpDelta - skillDamageToPlayer);
 
+  const isBreakHit = event.interactionType === 'defend_vs_break';
+  const formatHitSuffix = (rpZeroApplied: boolean): string => {
+    const tags: string[] = [];
+    if (isBreakHit) tags.push('破防加成');
+    if (rpZeroApplied) tags.push('虛弱 ×1.5');
+    return tags.length > 0 ? `（${tags.join('、')}！）` : '。';
+  };
+
   let mainLine: ReactNode;
   if (commandDamageToEnemy > 0 && commandDamageToPlayer > 0) {
     mainLine = (
@@ -81,7 +89,7 @@ export function buildCommandClashNarrationLines(
         <CommandBadge commandType={a.commandType} /> 擊中 {names.playerB}
         <CommandBadge commandType={b.commandType} />
         ，造成 {commandDamageToEnemy} 傷害
-        {b.damageTaken.rpZeroMultiplierApplied ? '（虛弱 ×1.5！）' : '。'}
+        {formatHitSuffix(b.damageTaken.rpZeroMultiplierApplied)}
       </>
     );
   } else if (commandDamageToPlayer > 0) {
@@ -92,7 +100,7 @@ export function buildCommandClashNarrationLines(
         <CommandBadge commandType={b.commandType} /> 擊中 {names.playerA}
         <CommandBadge commandType={a.commandType} />
         ，造成 {commandDamageToPlayer} 傷害
-        {a.damageTaken.rpZeroMultiplierApplied ? '（虛弱 ×1.5！）' : '。'}
+        {formatHitSuffix(a.damageTaken.rpZeroMultiplierApplied)}
       </>
     );
   } else if (a.commandType === 'D' && a.commandSucceeded) {

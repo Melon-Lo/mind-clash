@@ -135,6 +135,8 @@ function PixelMiniBar({
   reserved = 0,
   barColor,
   hideLabel = false,
+  hideText = false,
+  barHeightClass = 'h-4.5',
 }: {
   readonly label: string;
   readonly current: number;
@@ -142,6 +144,8 @@ function PixelMiniBar({
   readonly reserved?: number;
   readonly barColor: string;
   readonly hideLabel?: boolean;
+  readonly hideText?: boolean;
+  readonly barHeightClass?: string;
 }) {
   const safeMax = Math.max(1, max, current);
   const clampedReserved = Math.max(0, reserved);
@@ -157,9 +161,10 @@ function PixelMiniBar({
     <div className="flex items-center gap-1.5 text-sm leading-none">
       {!hideLabel && <span className="w-6 shrink-0 font-mono text-xs text-slate-200">{label}</span>}
       <div
-        className={`relative flex h-4.5 flex-1 overflow-hidden rounded-xs border bg-slate-950 ${
+        className={`relative flex ${barHeightClass} flex-1 overflow-hidden rounded-xs border bg-slate-950 ${
           isOverflow ? 'border-red-500' : 'border-slate-500/80'
         }`}
+        aria-label={`${label} ${current}/${safeMax}`}
       >
         {availablePct > 0 && (
           <div
@@ -175,15 +180,17 @@ function PixelMiniBar({
             style={{ width: `${reservedPct}%` }}
           />
         )}
-        <span
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
-            isOverflow ? 'text-red-300' : 'text-white'
-          }`}
-        >
-          {clampedReserved > 0
-            ? `${available}(-${label}${clampedReserved})`
-            : `${current}/${safeMax}`}
-        </span>
+        {!hideText && (
+          <span
+            className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
+              isOverflow ? 'text-red-300' : 'text-white'
+            }`}
+          >
+            {clampedReserved > 0
+              ? `${available}(-${label}${clampedReserved})`
+              : `${current}/${safeMax}`}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -194,11 +201,13 @@ function FighterHpRpBar({
   maxHp,
   rp,
   maxRp,
+  compact = false,
 }: {
   readonly hp: number;
   readonly maxHp: number;
   readonly rp: number;
   readonly maxRp: number;
+  readonly compact?: boolean;
 }) {
   const rpPct = maxRp > 0 ? Math.min(100, Math.max(0, (rp / maxRp) * 100)) : 0;
 
@@ -210,9 +219,11 @@ function FighterHpRpBar({
         max={maxHp}
         barColor={getHpBarColor(hp, maxHp)}
         hideLabel
+        hideText={compact}
+        barHeightClass={compact ? 'h-2' : 'h-4.5'}
       />
       <div
-        className="h-[5px] w-full overflow-hidden rounded-b-xs border border-t-0 border-slate-500/80 bg-slate-950"
+        className={`${compact ? 'h-[3px]' : 'h-[5px]'} w-full overflow-hidden rounded-b-xs border border-t-0 border-slate-500/80 bg-slate-950`}
         aria-label={`RP ${rp}/${maxRp}`}
       >
         <div
@@ -1003,16 +1014,23 @@ export function MobileBattleView({
 
   const isCommandReveal = phase === 'clash' && !isShowingSkillStep && animBeat === 'reveal';
   const isCommandImpact = phase === 'clash' && !isShowingSkillStep && animBeat === 'impact';
-  const isSameElementAttackClash =
+  const isCenterClashVfx =
     isCommandImpact &&
-    latestRoundEvent?.interactionType === 'attack_vs_attack' &&
-    latestRoundEvent.attributeMatchupForPlayerA === 'same';
+    ((latestRoundEvent?.interactionType === 'attack_vs_attack' &&
+      latestRoundEvent.attributeMatchupForPlayerA === 'same') ||
+      latestRoundEvent?.interactionType === 'break_vs_break');
   const isSkillCast = isShowingSkillStep && animBeat === 'reveal';
   const isSkillImpact = isShowingSkillStep && animBeat === 'impact';
   const isHitReady =
     (isCommandImpact || isSkillImpact) &&
     currentImpactKey !== null &&
     hitReadyKey === currentImpactKey;
+  const isBreakSuccessImpact =
+    isHitReady && isCommandImpact && latestRoundEvent?.interactionType === 'defend_vs_break';
+  const breakBonusLabel =
+    config.damage.defendVsBreakGeneralAtkMultiplier !== 1
+      ? `破防加成 ×${config.damage.defendVsBreakGeneralAtkMultiplier}!`
+      : '破防加成!';
   const stageVfx = resolveActiveStageVfx({
     playerEvaluations: playerEventData?.skillEvaluations ?? [],
     enemyEvaluations: enemyEventData?.skillEvaluations ?? [],
@@ -1178,7 +1196,9 @@ export function MobileBattleView({
   return (
     <div
       ref={containerRef}
-      className="mx-auto flex h-dvh w-full max-w-[440px] flex-col gap-1.5 overflow-hidden overscroll-none bg-[#070b1a] p-2 text-sm text-slate-100 select-none"
+      className={`mx-auto flex h-dvh w-full max-w-[440px] flex-col gap-1.5 overflow-hidden overscroll-none bg-[#070b1a] p-2 text-sm text-slate-100 select-none ${
+        isBreakSuccessImpact ? 'animate-screen-shake' : ''
+      }`}
     >
       {/* 1. 頂部 HUD */}
       <header className="flex shrink-0 items-center justify-between gap-1 px-0.5">
@@ -1374,6 +1394,11 @@ export function MobileBattleView({
             <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 flex -translate-x-1/2 flex-col items-center gap-0.5 whitespace-nowrap">
               {isHitReady && isCommandImpact && enemyEventData && commandDamageToEnemy > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
+                  {isBreakSuccessImpact && (
+                    <span className="rounded bg-purple-500 px-1.5 py-0.2 font-mono text-[11px] text-white shadow">
+                      {breakBonusLabel}
+                    </span>
+                  )}
                   {enemyEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       虛弱 ×1.5!
@@ -1418,6 +1443,7 @@ export function MobileBattleView({
                   maxHp={enemy.character.stats.hp}
                   rp={displayedEnemyRp}
                   maxRp={enemy.character.stats.rp}
+                  compact
                 />
               </div>
             )}
@@ -1459,11 +1485,11 @@ export function MobileBattleView({
             )}
           </div>
 
-          {/* 雙方正中間：同屬性攻擊互擊動畫 */}
-          {isSameElementAttackClash && latestRoundEvent && (
+          {/* 雙方正中間：同屬性攻擊或破防對破防碰撞動畫 */}
+          {isCenterClashVfx && latestRoundEvent && (
             <div className="pointer-events-none absolute inset-x-0 bottom-10 z-20 flex justify-center">
               <SpriteEffect
-                key={`same-element-${roundNumber}-${latestRoundEvent.slotIndex}`}
+                key={`center-clash-${roundNumber}-${latestRoundEvent.slotIndex}`}
                 src={SAME_ELEMENT_CLASH_VFX.src}
                 frames={SAME_ELEMENT_CLASH_VFX.frames}
                 columns={SAME_ELEMENT_CLASH_VFX.columns}
@@ -1479,6 +1505,11 @@ export function MobileBattleView({
             <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 flex -translate-x-1/2 flex-col items-center gap-0.5 whitespace-nowrap">
               {isHitReady && isCommandImpact && playerEventData && commandDamageToPlayer > 0 && (
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
+                  {isBreakSuccessImpact && (
+                    <span className="rounded bg-purple-500 px-1.5 py-0.2 font-mono text-[11px] text-white shadow">
+                      {breakBonusLabel}
+                    </span>
+                  )}
                   {playerEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       虛弱 ×1.5!
@@ -1523,6 +1554,7 @@ export function MobileBattleView({
                   maxHp={player.character.stats.hp}
                   rp={displayedPlayerRp}
                   maxRp={player.character.stats.rp}
+                  compact
                 />
               </div>
             )}
