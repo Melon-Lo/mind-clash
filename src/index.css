@@ -207,6 +207,22 @@ body {
   animation: damageFloat 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes weakenedPulse {
+  0%,
+  100% {
+    filter: none;
+  }
+  50% {
+    filter: sepia(0.85) saturate(4) hue-rotate(-38deg) brightness(0.95)
+      drop-shadow(0 0 6px rgba(239, 68, 68, 0.75));
+  }
+}
+
+.animate-weakened-pulse {
+  animation: weakenedPulse 1.8s ease-in-out infinite;
+  will-change: filter;
+}
+
 @keyframes goldButtonGlow {
   0%,
   100% {

@@ -1,4 +1,5 @@
 import flameImg from '@/assets/effects/flame.png';
+import sameElementAttackImg from '@/assets/effects/same_element_attack.png';
 import thornImg from '@/assets/effects/thorn.png';
 import torrentImg from '@/assets/effects/torrent.png';
 import type { SpriteGridConfig } from '@/components/sprite-slice.ts';
@@ -30,6 +31,22 @@ export interface SkillVfxConfig extends SpriteGridConfig {
 export interface ActiveStageVfx extends SkillVfxConfig {
   readonly key: string;
 }
+
+export interface CenterClashVfxConfig extends SpriteGridConfig {
+  readonly src: string;
+  readonly fps: number;
+  readonly size: number;
+}
+
+/** 雙方使用同屬性攻擊時，於舞台正中央播放的碰撞特效設定（320×80、8×2 格、共 12 幀） */
+export const SAME_ELEMENT_CLASH_VFX: CenterClashVfxConfig = {
+  src: sameElementAttackImg,
+  frames: 12,
+  columns: 8,
+  rows: 2,
+  fps: 16,
+  size: 96,
+};
 
 /**
  * 招式 ID 對應的精靈圖特效表。

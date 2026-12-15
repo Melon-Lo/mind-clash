@@ -1,15 +1,4 @@
-import {
-  Droplets,
-  Eye,
-  Flame,
-  Hammer,
-  Mountain,
-  Pause,
-  Play,
-  Shield,
-  StepForward,
-  Swords,
-} from 'lucide-react';
+import { Eye, Pause, Play, StepForward, Swords } from 'lucide-react';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -34,6 +23,15 @@ import type { Character, PlayerSide } from '../../domain/types/character.ts';
 import { COMMAND_TYPES, type CommandType } from '../../domain/types/command.ts';
 import type { Skill } from '../../domain/types/skill.ts';
 import {
+  buildCommandClashNarrationLines,
+  sumTriggeredSkillBonusDamage,
+} from '../utils/clash-narration.tsx';
+import {
+  getCommandShortText,
+  getCommandSingleCharText,
+  getCommandText,
+} from '../utils/command-labels.ts';
+import {
   canFitSequenceInPool,
   canPlaceAtSlot,
   countPossibleSkillFormations,
@@ -45,12 +43,18 @@ import {
   getSequenceEpCost,
   type SequenceItem,
 } from '../utils/sequence-items.ts';
-import { type ActiveStageVfx, resolveActiveStageVfx, SKILL_VFX_BY_ID } from '../utils/skill-vfx.ts';
+import {
+  type ActiveStageVfx,
+  resolveActiveStageVfx,
+  SAME_ELEMENT_CLASH_VFX,
+  SKILL_VFX_BY_ID,
+} from '../utils/skill-vfx.ts';
 import { resolveStageBackground } from '../utils/stage-backgrounds.ts';
 import { COMMAND_COLOR_CLASSES, SKILL_COLOR_CLASS } from '../utils/ui-styles.ts';
 import { BattleConfigEditor } from './BattleConfigEditor.tsx';
 import { BattleEventLog } from './BattleEventLog.tsx';
 import { CharacterStatsEditor } from './CharacterStatsEditor.tsx';
+import { CommandBadge, CommandLabel, CommandLucideIcon } from './CommandBadge.tsx';
 import { type SoldierAction, SoldierSprite } from './SoldierSprite.tsx';
 
 interface MobileBattleViewProps {
@@ -112,58 +116,6 @@ const COMMAND_CLASH_CARD_CLASSES: Readonly<Record<CommandType, string>> = {
   D: 'border-amber-400 bg-amber-950/90 text-amber-200',
   B: 'border-purple-400 bg-purple-950/90 text-purple-200',
 };
-
-function getCommandText(commandType: CommandType): string {
-  if (commandType === 'AW') return '水攻擊';
-  if (commandType === 'AF') return '火攻擊';
-  if (commandType === 'AE') return '地攻擊';
-  if (commandType === 'D') return '防禦';
-  return '破防';
-}
-
-function getCommandShortText(commandType: CommandType): string {
-  if (commandType === 'AW') return '水';
-  if (commandType === 'AF') return '火';
-  if (commandType === 'AE') return '地';
-  if (commandType === 'D') return '防禦';
-  return '破防';
-}
-
-function CommandLabel({
-  commandType,
-  className = 'text-xs',
-}: {
-  readonly commandType: CommandType;
-  readonly className?: string;
-}) {
-  return (
-    <span className={`leading-none whitespace-nowrap ${className}`}>
-      {getCommandText(commandType)}
-    </span>
-  );
-}
-
-function CommandLucideIcon({
-  commandType,
-  className = 'h-4 w-4',
-}: {
-  readonly commandType: CommandType;
-  readonly className?: string;
-}) {
-  if (commandType === 'AW') {
-    return <Droplets className={className} aria-hidden="true" />;
-  }
-  if (commandType === 'AF') {
-    return <Flame className={className} aria-hidden="true" />;
-  }
-  if (commandType === 'AE') {
-    return <Mountain className={className} aria-hidden="true" />;
-  }
-  if (commandType === 'D') {
-    return <Shield className={className} aria-hidden="true" />;
-  }
-  return <Hammer className={className} aria-hidden="true" />;
-}
 
 function getHpBarColor(current: number, max: number): string {
   const ratio = max > 0 ? current / max : 0;
@@ -377,11 +329,12 @@ export function MobileBattleView({
   }, [paletteTab]);
 
   useEffect(() => {
-    preloadSpriteImages(
-      Object.values(SKILL_VFX_BY_ID)
+    preloadSpriteImages([
+      ...Object.values(SKILL_VFX_BY_ID)
         .flat()
         .map((vfx) => vfx.src),
-    );
+      SAME_ELEMENT_CLASH_VFX.src,
+    ]);
   }, []);
 
   const currentRoundEventsForEffect = battleState.events.filter(
@@ -913,9 +866,9 @@ export function MobileBattleView({
           <div
             key={`p-sk-${triggeredSk.reservationId}-${triggeredSk.startSlot}`}
             style={{ gridColumn: `span ${span}` }}
-            className="flex h-12 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
+            className="flex h-8 flex-col rounded border-2 border-amber-300 bg-purple-950/75 px-0.5 py-0.2 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
           >
-            <div className="truncate px-0.5 font-mono text-xs leading-none text-amber-200">
+            <div className="truncate font-mono text-[10px] leading-none text-amber-200">
               ✦{triggeredSk.skillName}
             </div>
             <div
@@ -938,8 +891,8 @@ export function MobileBattleView({
                           : ''
                     } ${isActive ? 'ring-2 ring-amber-300' : ''}`}
                   >
-                    <span className="text-xs leading-none">
-                      {getCommandShortText(c.commandType)}
+                    <span className="text-[11px] leading-none">
+                      {getCommandSingleCharText(c.commandType)}
                     </span>
                   </div>
                 );
@@ -959,7 +912,7 @@ export function MobileBattleView({
       playerSlotNodes.push(
         <div
           key={`p-locked-${cmd.slotIndex}`}
-          className={`flex h-12 flex-col items-center justify-center rounded-md border-2 transition-all duration-200 ${
+          className={`flex h-8 items-center justify-center gap-0.5 rounded border transition-all duration-200 ${
             COMMAND_COLOR_CLASSES[cmd.commandType]
           } ${
             cmdSuccess === true
@@ -975,8 +928,8 @@ export function MobileBattleView({
                 : ''
           } ${isActive ? 'scale-105 ring-2 ring-amber-300' : ''}`}
         >
-          <CommandLucideIcon commandType={cmd.commandType} className="h-4 w-4" />
-          <CommandLabel commandType={cmd.commandType} />
+          <CommandLucideIcon commandType={cmd.commandType} className="h-3 w-3 shrink-0" />
+          <span className="text-xs leading-none">{getCommandSingleCharText(cmd.commandType)}</span>
         </div>,
       );
       pCursor += 1;
@@ -1039,30 +992,10 @@ export function MobileBattleView({
   const playerEventData = latestRoundEvent?.fighters.playerA ?? null;
 
   const skillDamageToEnemy = playerEventData
-    ? playerEventData.skillEvaluations
-        .filter((s) => s.triggered)
-        .reduce(
-          (sum, s) =>
-            sum +
-            s.appliedEffects.reduce(
-              (efSum, ef) => (ef.type === 'bonus_damage' ? efSum + ef.amount : efSum),
-              0,
-            ),
-          0,
-        )
+    ? sumTriggeredSkillBonusDamage(playerEventData.skillEvaluations)
     : 0;
   const skillDamageToPlayer = enemyEventData
-    ? enemyEventData.skillEvaluations
-        .filter((s) => s.triggered)
-        .reduce(
-          (sum, s) =>
-            sum +
-            s.appliedEffects.reduce(
-              (efSum, ef) => (ef.type === 'bonus_damage' ? efSum + ef.amount : efSum),
-              0,
-            ),
-          0,
-        )
+    ? sumTriggeredSkillBonusDamage(enemyEventData.skillEvaluations)
     : 0;
 
   const commandDamageToEnemy = Math.max(0, -(enemyEventData?.hpDelta ?? 0) - skillDamageToEnemy);
@@ -1070,6 +1003,10 @@ export function MobileBattleView({
 
   const isCommandReveal = phase === 'clash' && !isShowingSkillStep && animBeat === 'reveal';
   const isCommandImpact = phase === 'clash' && !isShowingSkillStep && animBeat === 'impact';
+  const isSameElementAttackClash =
+    isCommandImpact &&
+    latestRoundEvent?.interactionType === 'attack_vs_attack' &&
+    latestRoundEvent.attributeMatchupForPlayerA === 'same';
   const isSkillCast = isShowingSkillStep && animBeat === 'reveal';
   const isSkillImpact = isShowingSkillStep && animBeat === 'impact';
   const isHitReady =
@@ -1118,13 +1055,15 @@ export function MobileBattleView({
     phase === 'clash' && enemyEventData && isCommandReveal ? enemyEventData.before.rp : enemy.rp;
   const displayedPlayerRp =
     phase === 'clash' && playerEventData && isCommandReveal ? playerEventData.before.rp : player.rp;
+  const isEnemyWeakened = displayedEnemyRp === 0;
+  const isPlayerWeakened = displayedPlayerRp === 0;
 
   // 產生交鋒階段下方旁白文字：區分「揭曉／傷害」與「招式施放／傷害」時間差
-  const clashNarrationLines: string[] = (() => {
+  const clashNarrationLines: readonly ReactNode[] = (() => {
     if (!latestRoundEvent) {
-      return [`第 ${roundNumber} 回合交鋒開始！請點擊「下一步」揭曉第 1 招。`];
+      return [`第 ${roundNumber} 回合交鋒開始！請點擊「下一步」揭曉行動 1。`];
     }
-    const stepPrefix = `【第 ${latestRoundEvent.slotIndex + 1} 招】`;
+    const stepPrefix = `【行動 ${latestRoundEvent.slotIndex + 1}】`;
     const a = latestRoundEvent.fighters.playerA;
     const b = latestRoundEvent.fighters.playerB;
 
@@ -1146,40 +1085,17 @@ export function MobileBattleView({
       return lines;
     }
 
-    const cmdNameA = getCommandText(a.commandType);
-    const cmdNameB = getCommandText(b.commandType);
-
     if (isCommandReveal) {
       return [
-        `${stepPrefix}指令揭曉：${names.playerB}[${cmdNameB}] VS ${names.playerA}[${cmdNameA}]！`,
+        <>
+          {stepPrefix}指令揭曉：{names.playerB}
+          <CommandBadge commandType={b.commandType} /> VS {names.playerA}
+          <CommandBadge commandType={a.commandType} />！
+        </>,
       ];
     }
 
-    let mainLine: string;
-    if (commandDamageToEnemy > 0 && commandDamageToPlayer > 0) {
-      mainLine = `${stepPrefix}雙方互擊！${names.playerA}[${cmdNameA}] 造成 ${commandDamageToEnemy} 傷，${names.playerB}[${cmdNameB}] 造成 ${commandDamageToPlayer} 傷。`;
-    } else if (commandDamageToEnemy > 0) {
-      mainLine = `${stepPrefix}${names.playerA}[${cmdNameA}] 擊中 ${names.playerB}[${cmdNameB}]，造成 ${commandDamageToEnemy} 傷害${b.damageTaken.rpZeroMultiplierApplied ? '（破防 ×1.5！）' : '。'}`;
-    } else if (commandDamageToPlayer > 0) {
-      mainLine = `${stepPrefix}${names.playerB}[${cmdNameB}] 擊中 ${names.playerA}[${cmdNameA}]，造成 ${commandDamageToPlayer} 傷害${a.damageTaken.rpZeroMultiplierApplied ? '（破防 ×1.5！）' : '。'}`;
-    } else if (a.commandType === 'D' && a.commandSucceeded) {
-      mainLine = `${stepPrefix}${names.playerA} 防禦成功，擋下 ${names.playerB}[${cmdNameB}]！`;
-    } else if (b.commandType === 'D' && b.commandSucceeded) {
-      mainLine = `${stepPrefix}${names.playerB} 防禦成功，擋下 ${names.playerA}[${cmdNameA}]！`;
-    } else {
-      mainLine = `${stepPrefix}雙方 [${cmdNameB}] 對 [${cmdNameA}] 勢均力敵，未造成傷害。`;
-    }
-
-    const interruptedLines = [
-      ...a.skillEvaluations
-        .filter((s) => !s.triggered)
-        .map((s) => `⚠ ${names.playerA} 的【${s.skillName}】被打斷！`),
-      ...b.skillEvaluations
-        .filter((s) => !s.triggered)
-        .map((s) => `⚠ ${names.playerB} 的【${s.skillName}】被打斷！`),
-    ];
-
-    return [mainLine, ...interruptedLines];
+    return buildCommandClashNarrationLines(latestRoundEvent, names);
   })();
 
   const enemyTriggeredSkill = triggeredSkillsInStep.some((s) => s.side === 'playerB');
@@ -1337,6 +1253,13 @@ export function MobileBattleView({
                   rp={displayedEnemyRp}
                   maxRp={enemy.character.stats.rp}
                 />
+                {phase === 'strategy' && isEnemyWeakened && (
+                  <div className="mt-1">
+                    <span className="inline-block rounded border border-red-400/75 bg-red-950/90 px-1.5 py-0.5 text-[11px] leading-none text-red-200 shadow-sm">
+                      虛弱
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1453,7 +1376,7 @@ export function MobileBattleView({
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
                   {enemyEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
-                      BREAK ×1.5!
+                      虛弱 ×1.5!
                     </span>
                   )}
                   <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
@@ -1475,13 +1398,17 @@ export function MobileBattleView({
               )}
             </div>
             <div className={`relative ${enemyAnimClass}`}>
-              <SoldierSprite
-                action={enemySoldierAction}
-                actionKey={enemyActionKey}
-                isClash={phase === 'clash'}
-                facing="right"
-                ariaLabel="敵方角色"
-              />
+              <div
+                className={isEnemyWeakened && displayedEnemyHp > 0 ? 'animate-weakened-pulse' : ''}
+              >
+                <SoldierSprite
+                  action={enemySoldierAction}
+                  actionKey={enemyActionKey}
+                  isClash={phase === 'clash'}
+                  facing="right"
+                  ariaLabel="敵方角色"
+                />
+              </div>
               {renderStageVfx(stageVfx.playerB)}
             </div>
             {phase === 'clash' && (
@@ -1532,6 +1459,21 @@ export function MobileBattleView({
             )}
           </div>
 
+          {/* 雙方正中間：同屬性攻擊互擊動畫 */}
+          {isSameElementAttackClash && latestRoundEvent && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-10 z-20 flex justify-center">
+              <SpriteEffect
+                key={`same-element-${roundNumber}-${latestRoundEvent.slotIndex}`}
+                src={SAME_ELEMENT_CLASH_VFX.src}
+                frames={SAME_ELEMENT_CLASH_VFX.frames}
+                columns={SAME_ELEMENT_CLASH_VFX.columns}
+                rows={SAME_ELEMENT_CLASH_VFX.rows}
+                fps={playbackSpeed === 2 ? 24 : SAME_ELEMENT_CLASH_VFX.fps}
+                size={SAME_ELEMENT_CLASH_VFX.size}
+              />
+            </div>
+          )}
+
           {/* 右側：我方角色（水平翻轉朝左面對敵方）＋受擊／動作動畫 */}
           <div className="relative flex w-24 shrink-0 flex-col items-center">
             <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 flex -translate-x-1/2 flex-col items-center gap-0.5 whitespace-nowrap">
@@ -1539,7 +1481,7 @@ export function MobileBattleView({
                 <div className="animate-damage-float flex flex-col items-center gap-0.5">
                   {playerEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
-                      BREAK ×1.5!
+                      虛弱 ×1.5!
                     </span>
                   )}
                   <span className="font-mono text-xl text-red-400 [-webkit-text-stroke:1px_#450a0a] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
@@ -1561,11 +1503,17 @@ export function MobileBattleView({
               )}
             </div>
             <div className={`relative ${playerAnimClass}`}>
-              <SoldierSprite
-                action={playerSoldierAction}
-                actionKey={playerActionKey}
-                isClash={phase === 'clash'}
-              />
+              <div
+                className={
+                  isPlayerWeakened && displayedPlayerHp > 0 ? 'animate-weakened-pulse' : ''
+                }
+              >
+                <SoldierSprite
+                  action={playerSoldierAction}
+                  actionKey={playerActionKey}
+                  isClash={phase === 'clash'}
+                />
+              </div>
               {renderStageVfx(stageVfx.playerA)}
             </div>
             {phase === 'clash' && (
@@ -1582,203 +1530,228 @@ export function MobileBattleView({
         </div>
       </section>
 
-      {/* 4. 中下方：雙方指令順序上下疊加（結束階段隱藏，讓上方舞台往下延伸） */}
+      {/* 4. 中下方：雙方指令順序上下疊加（交鋒階段精簡為時間軸條以放大舞台；結束階段隱藏） */}
       {phase !== 'finished' && (
-        <section className="wood-bg-panel shrink-0">
-          <div className="mb-1 flex items-center justify-between px-0.5 text-sm">
-            <span className=" text-rose-200">{enemy.character.name}順序</span>
-          </div>
+        <section
+          className={`wood-bg-panel shrink-0 ${phase === 'clash' ? 'flex flex-col gap-1' : ''}`}
+        >
+          {phase === 'strategy' && (
+            <div className="mb-1 flex items-center justify-between px-0.5 text-sm">
+              <span className=" text-rose-200">{enemy.character.name}順序</span>
+            </div>
+          )}
 
-          <div
-            className="grid gap-1 rounded-md border border-slate-600/70 bg-slate-950/75 p-1"
-            style={{ gridTemplateColumns: `repeat(${requiredSlots}, minmax(0, 1fr))` }}
-          >
-            {phase === 'strategy'
-              ? enemyIntel.slots.map((cmd, idx) =>
-                  cmd ? (
-                    <div
-                      key={`e-intel-${idx}`}
-                      className={`flex h-11 items-center justify-center rounded border ${COMMAND_COLOR_CLASSES[cmd]}`}
-                    >
-                      <CommandLabel commandType={cmd} />
-                    </div>
-                  ) : (
-                    <div
-                      key={`e-intel-${idx}`}
-                      className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/70 font-mono text-sm text-slate-400"
-                    >
-                      ?
-                    </div>
-                  ),
-                )
-              : (() => {
-                  if (!enemy.plan) {
-                    return null;
-                  }
-                  const cmdOutcomeB = new Map<number, boolean>();
-                  const triggeredSkillByStartB = new Map<
-                    number,
-                    (typeof currentRoundEvents)[number]['fighters']['playerB']['skillEvaluations'][number]
-                  >();
-                  const interruptedSlotsB = new Set<number>();
-
-                  for (const ev of currentRoundEvents) {
-                    const isCurr = ev.slotIndex === latestRoundEvent?.slotIndex;
-                    if (!isCurr || !isCommandReveal) {
-                      cmdOutcomeB.set(ev.slotIndex, ev.fighters.playerB.commandSucceeded);
+          <div className={phase === 'clash' ? 'flex items-stretch gap-1' : ''}>
+            {phase === 'clash' && (
+              <span className="flex w-5 shrink-0 items-center justify-center rounded border border-rose-400/50 bg-rose-950/85 text-[11px] text-rose-200">
+                敵
+              </span>
+            )}
+            <div
+              className={`grid gap-1 rounded-md border border-slate-600/70 bg-slate-950/75 p-1 ${
+                phase === 'clash' ? 'min-w-0 flex-1' : ''
+              }`}
+              style={{ gridTemplateColumns: `repeat(${requiredSlots}, minmax(0, 1fr))` }}
+            >
+              {phase === 'strategy'
+                ? enemyIntel.slots.map((cmd, idx) =>
+                    cmd ? (
+                      <div
+                        key={`e-intel-${idx}`}
+                        className={`flex h-11 items-center justify-center rounded border ${COMMAND_COLOR_CLASSES[cmd]}`}
+                      >
+                        <CommandLabel commandType={cmd} />
+                      </div>
+                    ) : (
+                      <div
+                        key={`e-intel-${idx}`}
+                        className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/70 font-mono text-sm text-slate-400"
+                      >
+                        ?
+                      </div>
+                    ),
+                  )
+                : (() => {
+                    if (!enemy.plan) {
+                      return null;
                     }
-                    for (const sk of ev.fighters.playerB.skillEvaluations) {
-                      const showSk =
-                        !isCurr || (sk.triggered ? isShowingSkillStep : !isCommandReveal);
-                      if (showSk) {
-                        if (sk.triggered) {
-                          triggeredSkillByStartB.set(sk.startSlot, sk);
-                        } else {
-                          for (let s = sk.startSlot; s <= sk.endSlot; s += 1) {
-                            interruptedSlotsB.add(s);
+                    const cmdOutcomeB = new Map<number, boolean>();
+                    const triggeredSkillByStartB = new Map<
+                      number,
+                      (typeof currentRoundEvents)[number]['fighters']['playerB']['skillEvaluations'][number]
+                    >();
+                    const interruptedSlotsB = new Set<number>();
+
+                    for (const ev of currentRoundEvents) {
+                      const isCurr = ev.slotIndex === latestRoundEvent?.slotIndex;
+                      if (!isCurr || !isCommandReveal) {
+                        cmdOutcomeB.set(ev.slotIndex, ev.fighters.playerB.commandSucceeded);
+                      }
+                      for (const sk of ev.fighters.playerB.skillEvaluations) {
+                        const showSk =
+                          !isCurr || (sk.triggered ? isShowingSkillStep : !isCommandReveal);
+                        if (showSk) {
+                          if (sk.triggered) {
+                            triggeredSkillByStartB.set(sk.startSlot, sk);
+                          } else {
+                            for (let s = sk.startSlot; s <= sk.endSlot; s += 1) {
+                              interruptedSlotsB.add(s);
+                            }
                           }
                         }
                       }
                     }
-                  }
 
-                  const enemyNodes: ReactNode[] = [];
-                  let eCursor = 0;
-                  while (eCursor < enemy.plan.commands.length) {
-                    const triggeredSk = triggeredSkillByStartB.get(eCursor);
-                    if (triggeredSk) {
-                      const span = triggeredSk.endSlot - triggeredSk.startSlot + 1;
-                      const slice = enemy.plan.commands.slice(eCursor, eCursor + span);
-                      enemyNodes.push(
-                        <div
-                          key={`e-sk-${triggeredSk.reservationId}-${triggeredSk.startSlot}`}
-                          style={{ gridColumn: `span ${span}` }}
-                          className="flex h-11 flex-col rounded-md border-2 border-amber-300 bg-purple-950/75 p-0.5 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
-                        >
-                          <div className="truncate px-0.5 font-mono text-[11px] leading-none text-amber-200">
-                            ✦{triggeredSk.skillName}
-                          </div>
+                    const enemyNodes: ReactNode[] = [];
+                    let eCursor = 0;
+                    while (eCursor < enemy.plan.commands.length) {
+                      const triggeredSk = triggeredSkillByStartB.get(eCursor);
+                      if (triggeredSk) {
+                        const span = triggeredSk.endSlot - triggeredSk.startSlot + 1;
+                        const slice = enemy.plan.commands.slice(eCursor, eCursor + span);
+                        enemyNodes.push(
                           <div
-                            className="mt-0.5 grid flex-1 gap-0.5"
-                            style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
+                            key={`e-sk-${triggeredSk.reservationId}-${triggeredSk.startSlot}`}
+                            style={{ gridColumn: `span ${span}` }}
+                            className="flex h-8 flex-col rounded border-2 border-amber-300 bg-purple-950/75 px-0.5 py-0.2 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
                           >
-                            {slice.map((c) => {
-                              const cmdSuccess = cmdOutcomeB.get(c.slotIndex);
-                              const isJustFlipped =
-                                phase === 'clash' &&
-                                latestRoundEvent !== null &&
-                                c.slotIndex === latestRoundEvent.slotIndex;
-                              return (
-                                <div
-                                  key={`e-sk-cmd-${c.slotIndex}`}
-                                  className={`flex items-center justify-center rounded border ${
-                                    COMMAND_COLOR_CLASSES[c.commandType]
-                                  } ${
-                                    cmdSuccess === true
-                                      ? 'brightness-115 ring-1 ring-white/80'
-                                      : cmdSuccess === false
-                                        ? 'opacity-35 grayscale-[40%]'
-                                        : ''
-                                  } ${isJustFlipped ? 'ring-2 ring-amber-300' : ''}`}
-                                >
-                                  <span className="text-xs leading-none">
-                                    {getCommandShortText(c.commandType)}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>,
-                      );
-                      eCursor += span;
-                      continue;
-                    }
+                            <div className="truncate font-mono text-[10px] leading-none text-amber-200">
+                              ✦{triggeredSk.skillName}
+                            </div>
+                            <div
+                              className="mt-0.5 grid flex-1 gap-0.5"
+                              style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
+                            >
+                              {slice.map((c) => {
+                                const cmdSuccess = cmdOutcomeB.get(c.slotIndex);
+                                const isJustFlipped =
+                                  phase === 'clash' &&
+                                  latestRoundEvent !== null &&
+                                  c.slotIndex === latestRoundEvent.slotIndex;
+                                return (
+                                  <div
+                                    key={`e-sk-cmd-${c.slotIndex}`}
+                                    className={`flex items-center justify-center rounded border ${
+                                      COMMAND_COLOR_CLASSES[c.commandType]
+                                    } ${
+                                      cmdSuccess === true
+                                        ? 'brightness-115 ring-1 ring-white/80'
+                                        : cmdSuccess === false
+                                          ? 'opacity-35 grayscale-[40%]'
+                                          : ''
+                                    } ${isJustFlipped ? 'ring-2 ring-amber-300' : ''}`}
+                                  >
+                                    <span className="text-[11px] leading-none">
+                                      {getCommandSingleCharText(c.commandType)}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>,
+                        );
+                        eCursor += span;
+                        continue;
+                      }
 
-                    const cmd = enemy.plan.commands[eCursor];
-                    const isSlotPreRevealed = enemyIntel.slots[cmd.slotIndex] !== null;
-                    const isRevealed =
-                      isSlotPreRevealed ||
-                      (latestRoundEvent !== null &&
-                        (cmd.slotIndex < latestRoundEvent.slotIndex ||
-                          (cmd.slotIndex === latestRoundEvent.slotIndex && !isCommandReveal)));
-                    const isJustFlipped =
-                      !isSlotPreRevealed &&
-                      phase === 'clash' &&
-                      latestRoundEvent !== null &&
-                      cmd.slotIndex === latestRoundEvent.slotIndex &&
-                      !isCommandReveal;
+                      const cmd = enemy.plan.commands[eCursor];
+                      const isSlotPreRevealed = enemyIntel.slots[cmd.slotIndex] !== null;
+                      const isRevealed =
+                        isSlotPreRevealed ||
+                        (latestRoundEvent !== null &&
+                          (cmd.slotIndex < latestRoundEvent.slotIndex ||
+                            (cmd.slotIndex === latestRoundEvent.slotIndex && !isCommandReveal)));
+                      const isJustFlipped =
+                        !isSlotPreRevealed &&
+                        phase === 'clash' &&
+                        latestRoundEvent !== null &&
+                        cmd.slotIndex === latestRoundEvent.slotIndex &&
+                        !isCommandReveal;
 
-                    if (!isRevealed) {
-                      enemyNodes.push(
-                        <div
-                          key={`e-hidden-${cmd.slotIndex}`}
-                          className="flex h-11 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/80 font-mono text-sm text-slate-400"
-                        >
-                          ?
-                        </div>,
-                      );
-                      eCursor += 1;
-                      continue;
-                    }
-
-                    const cmdSuccess = cmdOutcomeB.get(cmd.slotIndex);
-                    const isInterrupted = interruptedSlotsB.has(cmd.slotIndex);
-
-                    enemyNodes.push(
-                      isJustFlipped ? (
-                        <div
-                          key={`e-revealed-${cmd.slotIndex}`}
-                          className="animate-clash-flip card-flip-3d relative h-11 scale-105"
-                        >
-                          <div className="card-face-back absolute inset-0 flex items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/90 font-mono text-sm text-slate-400">
-                            ?
-                          </div>
+                      if (!isRevealed) {
+                        enemyNodes.push(
                           <div
-                            className={`card-face-front absolute inset-0 flex items-center justify-center rounded border ring-2 ring-amber-300 ${
+                            key={`e-hidden-${cmd.slotIndex}`}
+                            className="flex h-8 items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/80 font-mono text-xs text-slate-400"
+                          >
+                            ?
+                          </div>,
+                        );
+                        eCursor += 1;
+                        continue;
+                      }
+
+                      const cmdSuccess = cmdOutcomeB.get(cmd.slotIndex);
+                      const isInterrupted = interruptedSlotsB.has(cmd.slotIndex);
+
+                      enemyNodes.push(
+                        isJustFlipped ? (
+                          <div
+                            key={`e-revealed-${cmd.slotIndex}`}
+                            className="animate-clash-flip card-flip-3d relative h-8 scale-105"
+                          >
+                            <div className="card-face-back absolute inset-0 flex items-center justify-center rounded border border-dashed border-slate-500/80 bg-slate-950/90 font-mono text-xs text-slate-400">
+                              ?
+                            </div>
+                            <div
+                              className={`card-face-front absolute inset-0 flex items-center justify-center gap-0.5 rounded border ring-2 ring-amber-300 ${
+                                COMMAND_COLOR_CLASSES[cmd.commandType]
+                              } ${
+                                cmdSuccess === true
+                                  ? 'brightness-115 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
+                                  : cmdSuccess === false
+                                    ? 'opacity-35 grayscale-[40%]'
+                                    : ''
+                              }`}
+                            >
+                              <CommandLucideIcon
+                                commandType={cmd.commandType}
+                                className="h-3 w-3 shrink-0"
+                              />
+                              <span className="text-xs leading-none">
+                                {getCommandSingleCharText(cmd.commandType)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            key={`e-revealed-${cmd.slotIndex}`}
+                            className={`flex h-8 items-center justify-center gap-0.5 rounded border transition-all duration-200 ${
                               COMMAND_COLOR_CLASSES[cmd.commandType]
                             } ${
                               cmdSuccess === true
-                                ? 'brightness-115 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
+                                ? 'brightness-115 ring-1 ring-white/80 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
                                 : cmdSuccess === false
                                   ? 'opacity-35 grayscale-[40%]'
                                   : ''
+                            } ${
+                              isInterrupted
+                                ? 'ring-1 ring-red-500/80'
+                                : cmd.isUsedBySkill
+                                  ? 'ring-1 ring-cmd-skill'
+                                  : ''
                             }`}
                           >
-                            <CommandLabel commandType={cmd.commandType} />
+                            <CommandLucideIcon
+                              commandType={cmd.commandType}
+                              className="h-3 w-3 shrink-0"
+                            />
+                            <span className="text-xs leading-none">
+                              {getCommandSingleCharText(cmd.commandType)}
+                            </span>
                           </div>
-                        </div>
-                      ) : (
-                        <div
-                          key={`e-revealed-${cmd.slotIndex}`}
-                          className={`flex h-11 items-center justify-center rounded border transition-all duration-200 ${
-                            COMMAND_COLOR_CLASSES[cmd.commandType]
-                          } ${
-                            cmdSuccess === true
-                              ? 'brightness-115 ring-1 ring-white/80 shadow-[0_0_8px_rgba(255,255,255,0.35)]'
-                              : cmdSuccess === false
-                                ? 'opacity-35 grayscale-[40%]'
-                                : ''
-                          } ${
-                            isInterrupted
-                              ? 'ring-1 ring-red-500/80'
-                              : cmd.isUsedBySkill
-                                ? 'ring-1 ring-cmd-skill'
-                                : ''
-                          }`}
-                        >
-                          <CommandLabel commandType={cmd.commandType} />
-                        </div>
-                      ),
-                    );
-                    eCursor += 1;
-                  }
-                  return enemyNodes;
-                })()}
+                        ),
+                      );
+                      eCursor += 1;
+                    }
+                    return enemyNodes;
+                  })()}
+            </div>
           </div>
 
-          <div className="my-1 flex h-6 items-center justify-between px-0.5 text-sm">
-            <span className=" text-sky-200">{player.character.name}順序</span>
-            {phase === 'strategy' && (
+          {phase === 'strategy' && (
+            <div className="my-1 flex h-6 items-center justify-between px-0.5 text-sm">
+              <span className=" text-sky-200">{player.character.name}順序</span>
               <button
                 type="button"
                 aria-disabled={itemsA.length === 0}
@@ -1795,15 +1768,24 @@ export function MobileBattleView({
               >
                 清空
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div
-            ref={trackRef}
-            className="grid gap-1 rounded-md border border-slate-500/80 bg-slate-950/80 p-1"
-            style={{ gridTemplateColumns: `repeat(${requiredSlots}, minmax(0, 1fr))` }}
-          >
-            {playerSlotNodes}
+          <div className={phase === 'clash' ? 'flex items-stretch gap-1' : ''}>
+            {phase === 'clash' && (
+              <span className="flex w-5 shrink-0 items-center justify-center rounded border border-sky-400/50 bg-sky-950/85 text-[11px] text-sky-200">
+                我
+              </span>
+            )}
+            <div
+              ref={trackRef}
+              className={`grid gap-1 rounded-md border border-slate-500/80 bg-slate-950/80 p-1 ${
+                phase === 'clash' ? 'min-w-0 flex-1' : ''
+              }`}
+              style={{ gridTemplateColumns: `repeat(${requiredSlots}, minmax(0, 1fr))` }}
+            >
+              {playerSlotNodes}
+            </div>
           </div>
         </section>
       )}
@@ -1910,7 +1892,7 @@ export function MobileBattleView({
                           onPointerMove={movePointerDrag}
                           onPointerUp={endPointerDrag}
                           onPointerCancel={() => setDragState(null)}
-                          className={`flex touch-none flex-col items-center justify-center rounded border bg-slate-900! px-0.5 py-1 text-xs transition-transform ${
+                          className={`flex min-h-10 touch-none flex-col items-center justify-center rounded border bg-slate-900! px-0.5 py-1 text-xs transition-transform ${
                             canAdd
                               ? 'active:scale-95'
                               : 'cursor-not-allowed brightness-60 saturate-50'
@@ -1934,7 +1916,7 @@ export function MobileBattleView({
 
                 {(paletteTab === 'all' || paletteTab === 'skills') &&
                   (config.skills.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1">
                       {config.skills.map((skill) => {
                         const formationCount = countPossibleSkillFormations(
                           skill.sequence,
@@ -1986,7 +1968,7 @@ export function MobileBattleView({
                             onPointerMove={movePointerDrag}
                             onPointerUp={endPointerDrag}
                             onPointerCancel={() => setDragState(null)}
-                            className={`flex touch-none items-center gap-1.5 rounded border bg-slate-900! px-2 py-1 text-sm transition-transform ${
+                            className={`flex min-h-10 touch-none items-center gap-1 rounded border bg-slate-900! px-1.5 py-1 text-xs transition-transform ${
                               canAdd
                                 ? 'active:scale-95'
                                 : 'cursor-not-allowed brightness-60 saturate-50'
@@ -1994,25 +1976,29 @@ export function MobileBattleView({
                               formationCount > 0 && (!hasMp || !hasEp) ? 'border-red-500!' : ''
                             }`}
                           >
-                            <span className="text-cmd-skill">✦{skill.name}</span>
-                            <span className="inline-flex items-center gap-1">
+                            <span className="text-cmd-skill">{skill.name}</span>
+                            <span className="inline-flex items-center gap-0.5">
                               {skill.sequence.map((seqCmd, seqIdx) => (
                                 <span
                                   key={`${skill.id}-${seqIdx}`}
-                                  className={`rounded border px-1 text-xs ${COMMAND_COLOR_CLASSES[seqCmd]}`}
+                                  className={`rounded border px-0.5 text-[11px] leading-tight ${COMMAND_COLOR_CLASSES[seqCmd]}`}
                                 >
                                   {getCommandShortText(seqCmd)}
                                 </span>
                               ))}
                             </span>
-                            <span className="font-mono text-xs">×{formationCount}</span>
+                            <span className="font-mono text-[11px] tabular-nums">
+                              ×{formationCount}
+                            </span>
                             {skill.mpCost > 0 && (
-                              <span className="font-mono text-xs text-sky-300">
+                              <span className="font-mono text-[11px] text-sky-300">
                                 -MP{skill.mpCost}
                               </span>
                             )}
                             {epCost > 0 && (
-                              <span className="font-mono text-xs text-violet-300">-EP{epCost}</span>
+                              <span className="font-mono text-[11px] text-violet-300">
+                                -EP{epCost}
+                              </span>
                             )}
                           </button>
                         );
@@ -2099,14 +2085,24 @@ export function MobileBattleView({
         )}
       </section>
 
-      {/* 6. 最下方：我方 HP / RP / MP / EP 狀態條 */}
+      {/* 6. 最下方：我方狀態欄（左上角名字、右上角虛弱狀態＋HP / RP / MP / EP 狀態條） */}
       <section className="wood-table-panel relative shrink-0">
+        <Toast
+          toast={toast}
+          onClose={clearToast}
+          className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
+        />
+        <div className="mb-1 flex items-center justify-between gap-2 border-b border-amber-200/20">
+          <span className="truncate text-sm font-medium text-amber-100 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
+            {player.character.name}
+          </span>
+          {isPlayerWeakened && (
+            <span className="shrink-0 rounded border border-red-400/75 bg-red-950/90 px-1.5 py-0.5 text-[11px] leading-none text-red-200 shadow-sm">
+              虛弱
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
-          <Toast
-            toast={toast}
-            onClose={clearToast}
-            className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
-          />
           <PixelMiniBar
             label="HP"
             current={displayedPlayerHp}
