@@ -26,8 +26,10 @@ export interface CharacterStats {
   readonly initialRp?: number;
   readonly generalAtk: number;
   readonly elementalAtk: ElementalAttackStats;
-  /** 猜招能力（Insight，1–10）：決定謀略階段能偵測到的敵方資訊比例（10%–100%） */
+  /** 猜招能力（Insight，0–10）：決定謀略階段能偵測到的敵方資訊比例（0%–100%） */
   readonly insight?: number;
+  /** 暴擊率（Critical Hit Rate，0–100）：攻擊時觸發暴擊（1.5 倍傷害）的百分比機率 */
+  readonly critRate?: number;
 }
 
 /**

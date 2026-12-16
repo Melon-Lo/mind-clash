@@ -21,6 +21,8 @@ export interface FighterBattleState {
   readonly mp: ResourceBalance;
   readonly ep: ResourceBalance;
   readonly plan: BattlePlan | null;
+  /** 是否處於「心眼」狀態（看清敵方下一回合的所有行動） */
+  readonly mindEyeActive?: boolean;
 }
 
 /**

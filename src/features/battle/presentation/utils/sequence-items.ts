@@ -182,7 +182,7 @@ export function getPlannedResourceUsage(
   items: readonly SequenceItem[],
   config: BattleConfig,
 ): { readonly reservedMp: number; readonly reservedEp: number } {
-  const reservedEp = getSequenceEpCost(getPlacedCommandsList(items), config);
+  let reservedEp = getSequenceEpCost(getPlacedCommandsList(items), config);
   let reservedMp = 0;
   for (const item of items) {
     if (item.kind !== 'skill') {
@@ -190,6 +190,7 @@ export function getPlannedResourceUsage(
     }
     const skill = config.skills.find((s) => s.id === item.skillId);
     reservedMp += skill?.mpCost ?? 0;
+    reservedEp += skill?.epCost ?? 0;
   }
   return { reservedMp, reservedEp };
 }

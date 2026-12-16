@@ -107,9 +107,17 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
   const slotToSkillIdMap = new Map<number, string>();
   const skillReservations: SkillReservation[] = [];
 
+  let totalReservedEpRequired = 0;
+  let epInsufficientRecorded = false;
+
   skillValidation.placements.forEach((placement, idx) => {
     const skillReservationId = `${reservationIdPrefix}-skill-${idx}-${placement.skill.id}-${placement.startSlot}`;
     const mpReservationId = `${reservationIdPrefix}-mp-${idx}-${placement.skill.id}-${placement.startSlot}`;
+    const skillEpCost = placement.skill.epCost ?? 0;
+    const epReservationId =
+      skillEpCost > 0
+        ? `${reservationIdPrefix}-skill-ep-${idx}-${placement.skill.id}-${placement.startSlot}`
+        : undefined;
 
     let reservedMp = 0;
     if (placement.skill.mpCost <= mpBalance.available) {
@@ -130,6 +138,34 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
       reservedMp = placement.skill.mpCost;
     }
 
+    let reservedEp = 0;
+    if (skillEpCost > 0 && epReservationId) {
+      totalReservedEpRequired += skillEpCost;
+      if (skillEpCost <= epBalance.available) {
+        const epReserveResult = reserveResource(epBalance, resourceReservations, {
+          id: epReservationId,
+          resourceType: 'EP',
+          amount: skillEpCost,
+          target: {
+            kind: 'skill',
+            skillReservationId,
+            skillId: placement.skill.id,
+            startSlot: placement.startSlot,
+            endSlot: placement.endSlot,
+          },
+        });
+        epBalance = epReserveResult.balance;
+        resourceReservations = epReserveResult.reservations;
+        reservedEp = skillEpCost;
+      } else if (!epInsufficientRecorded) {
+        epInsufficientRecorded = true;
+        errors.push({
+          code: 'INSUFFICIENT_EP',
+          message: `招式與指令總預留 EP 超過目前可用 EP（${availableEp}）`,
+        });
+      }
+    }
+
     skillReservations.push({
       id: skillReservationId,
       skillId: placement.skill.id,
@@ -137,6 +173,7 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
       endSlot: placement.endSlot,
       reservedMp,
       mpReservationId,
+      ...(epReservationId ? { reservedEp, epReservationId } : {}),
       status: 'reserved',
       resolvedSlotCount: 0,
       hasAnySucceededCommand: false,
@@ -148,8 +185,6 @@ export function buildBattlePlan(input: BuildBattlePlanInput): BattlePlan {
     }
   });
 
-  let totalReservedEpRequired = 0;
-  let epInsufficientRecorded = false;
   const plannedCommands: PlannedCommand[] = [];
 
   commands.forEach((commandType, slotIndex) => {
@@ -280,31 +315,13 @@ export function validateExistingBattlePlan(
     }
   });
 
-  if (expectedEpSum !== plan.totalReservedEp) {
-    errors.push({
-      code: 'INSUFFICIENT_EP',
-      message: `計畫預留 EP 總計（${plan.totalReservedEp}）與指令消耗總和（${expectedEpSum}）不符`,
-    });
-  }
-
-  const skillPlacementInputs: SkillPlacementInput[] = plan.skillReservations.map((skillRes) => ({
-    skillId: skillRes.skillId,
-    startSlot: skillRes.startSlot,
-  }));
-
-  const skillValidation = validateSkillPlacements(
-    commandTypes,
-    skillPlacementInputs,
-    fighter.mp.available,
-    config,
-  );
-  errors.push(...skillValidation.errors);
-
   let expectedMpSum = 0;
   for (const skillRes of plan.skillReservations) {
     const skill = findSkillById(skillRes.skillId, config);
     const expectedMp = skill?.mpCost ?? 0;
+    const expectedSkillEp = skill?.epCost ?? 0;
     expectedMpSum += expectedMp;
+    expectedEpSum += expectedSkillEp;
     const mpRes = mpReservationMap.get(skillRes.mpReservationId);
     if (
       !mpRes ||
@@ -319,6 +336,31 @@ export function validateExistingBattlePlan(
         message: `招式 ${skillRes.skillId} 缺少 MP 預留或預留資料不一致`,
       });
     }
+    if (expectedSkillEp > 0) {
+      const epRes = skillRes.epReservationId
+        ? epReservationMap.get(skillRes.epReservationId)
+        : undefined;
+      if (
+        !epRes ||
+        epRes.consumed ||
+        epRes.released ||
+        epRes.amount !== expectedSkillEp ||
+        epRes.target.kind !== 'skill' ||
+        epRes.target.skillReservationId !== skillRes.id
+      ) {
+        errors.push({
+          code: 'DUPLICATE_RESOURCE_RESERVATION',
+          message: `招式 ${skillRes.skillId} 缺少 EP 預留或預留資料不一致`,
+        });
+      }
+    }
+  }
+
+  if (expectedEpSum !== plan.totalReservedEp) {
+    errors.push({
+      code: 'INSUFFICIENT_EP',
+      message: `計畫預留 EP 總計（${plan.totalReservedEp}）與指令及招式消耗總和（${expectedEpSum}）不符`,
+    });
   }
 
   if (expectedMpSum !== plan.totalReservedMp) {

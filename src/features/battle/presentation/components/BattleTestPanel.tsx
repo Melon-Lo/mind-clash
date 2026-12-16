@@ -50,7 +50,12 @@ export function BattleTestPanel() {
   });
 
   const playerInsight = battleState.fighters.playerA.character.stats.insight ?? 0;
-  const enemyIntel = buildEnemyIntelView(enemyRoundPlan, playerInsight, battleState.config);
+  const enemyIntel = buildEnemyIntelView(
+    enemyRoundPlan,
+    playerInsight,
+    battleState.config,
+    battleState.fighters.playerA.mindEyeActive ?? false,
+  );
 
   const handleCharacterChange = (side: PlayerSide, nextChar: Character) => {
     setBattleState((prev) => {

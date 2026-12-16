@@ -222,4 +222,31 @@ describe('command-resolver: six command interactions', () => {
     expect(res.sides.playerA.commandSucceeded).toBe(false);
     expect(res.sides.playerB.commandSucceeded).toBe(false);
   });
+
+  it('applies 1.5x critical hit damage when attacker attack hits and rng triggers critRate', () => {
+    const config = makeTestConfig();
+    const attacker = makeCharacter('A', { critRate: 10 });
+    const defender = makeCharacter('B', { critRate: 10 });
+
+    const critRes = resolveCommandClash(
+      { side: 'playerA', character: attacker, commandType: 'AW', rpAtStepStart: 10 },
+      { side: 'playerB', character: defender, commandType: 'AF', rpAtStepStart: 10 },
+      config,
+      () => 0.05,
+    );
+    expect(critRes.sides.playerB.damageTaken.rawDamage).toBe(20);
+    expect(critRes.sides.playerB.damageTaken.criticalHitApplied).toBe(true);
+    expect(critRes.sides.playerB.damageTaken.multiplier).toBe(1.5);
+    expect(critRes.sides.playerB.damageTaken.finalDamage).toBe(30);
+
+    const nonCritRes = resolveCommandClash(
+      { side: 'playerA', character: attacker, commandType: 'AW', rpAtStepStart: 10 },
+      { side: 'playerB', character: defender, commandType: 'AF', rpAtStepStart: 10 },
+      config,
+      () => 0.15,
+    );
+    expect(nonCritRes.sides.playerB.damageTaken.criticalHitApplied).toBe(false);
+    expect(nonCritRes.sides.playerB.damageTaken.multiplier).toBe(1);
+    expect(nonCritRes.sides.playerB.damageTaken.finalDamage).toBe(20);
+  });
 });

@@ -10,19 +10,38 @@ export function createZeroDamageBreakdown(rpAtStepStart: number): DamageBreakdow
     rawDamage: 0,
     rpAtStepStart,
     rpZeroMultiplierApplied: false,
+    criticalHitApplied: false,
     multiplier: 1,
     finalDamage: 0,
   };
 }
 
 /**
- * 所有 HP 傷害的統一倍率出口（不論傷害來源為何，只要在指令開始時 RP 為 0，皆套用 1.5 倍與 Math.ceil）。
+ * 依據角色暴擊率（0–100%）判定本次攻擊是否暴擊。
+ */
+export function rollCriticalHit(
+  critRate: number | undefined,
+  rng: () => number = Math.random,
+): boolean {
+  const clampedRate = Math.min(100, Math.max(0, critRate ?? 0));
+  if (clampedRate <= 0) {
+    return false;
+  }
+  if (clampedRate >= 100) {
+    return true;
+  }
+  return rng() * 100 < clampedRate;
+}
+
+/**
+ * 所有 HP 傷害的統一倍率出口（套用開始時 RP=0 倍率與暴擊倍率，並以 Math.ceil 無條件進位）。
  * 嚴格使用「本次指令開始時的 RP（rpAtStepStart）」，絕不讀取結算過程中被修改的 RP。
  */
 export function applyRpZeroMultiplier(
   rawDamage: number,
   rpAtStepStart: number,
   config: BattleConfig,
+  isCritical = false,
 ): DamageBreakdown {
   const sanitizedRaw = Math.max(0, rawDamage);
   if (sanitizedRaw === 0) {
@@ -30,13 +49,16 @@ export function applyRpZeroMultiplier(
   }
 
   const isRpZeroAtStart = rpAtStepStart === 0;
-  const multiplier = isRpZeroAtStart ? config.damage.rpZeroDamageMultiplier : 1;
+  const rpMultiplier = isRpZeroAtStart ? config.damage.rpZeroDamageMultiplier : 1;
+  const critMultiplier = isCritical ? config.damage.critDamageMultiplier : 1;
+  const multiplier = rpMultiplier * critMultiplier;
   const finalDamage = Math.ceil(sanitizedRaw * multiplier);
 
   return {
     rawDamage: sanitizedRaw,
     rpAtStepStart,
     rpZeroMultiplierApplied: isRpZeroAtStart,
+    criticalHitApplied: isCritical,
     multiplier,
     finalDamage,
   };
@@ -67,16 +89,17 @@ export function calculateBreakRawDamage(attacker: Character, config: BattleConfi
 }
 
 /**
- * 計算屬性攻擊的最終 HP 傷害（含開始時 RP=0 倍率判定）。
+ * 計算屬性攻擊的最終 HP 傷害（含開始時 RP=0 與暴擊倍率判定）。
  */
 export function calculateAttackDamage(
   attacker: Character,
   defenderRpAtStepStart: number,
   attribute: AttributeType,
   config: BattleConfig,
+  isCritical = false,
 ): DamageBreakdown {
   const rawDamage = calculateNormalAttackRawDamage(attacker, attribute, config);
-  return applyRpZeroMultiplier(rawDamage, defenderRpAtStepStart, config);
+  return applyRpZeroMultiplier(rawDamage, defenderRpAtStepStart, config, isCritical);
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   calculateNormalAttackRawDamage,
   type Character,
   createBattleConfig,
+  rollCriticalHit,
 } from '../index.ts';
 
 function makeCharacter(overrides: Partial<Character['stats']> = {}): Character {
@@ -124,5 +125,39 @@ describe('damage-calculator', () => {
     expect(zeroDamage.rawDamage).toBe(0);
     expect(zeroDamage.finalDamage).toBe(0);
     expect(zeroDamage.rpZeroMultiplierApplied).toBe(false);
+    expect(zeroDamage.criticalHitApplied).toBe(false);
+  });
+
+  it('evaluates critical hits according to critRate and applies 1.5x multiplier (stacking with RP=0)', () => {
+    expect(rollCriticalHit(0, () => 0)).toBe(false);
+    expect(rollCriticalHit(100, () => 0.9999)).toBe(true);
+    expect(rollCriticalHit(10, () => 0.09)).toBe(true);
+    expect(rollCriticalHit(10, () => 0.1)).toBe(false);
+
+    const config = makeConfig();
+    const attacker = makeCharacter({
+      generalAtk: 10,
+      elementalAtk: { water: 3, fire: 3, earth: 3 },
+      critRate: 10,
+    });
+
+    // Normal hit: base(12) + general(10) + fire(3) = 25
+    const normalHit = calculateAttackDamage(attacker, 5, 'fire', config, false);
+    expect(normalHit.criticalHitApplied).toBe(false);
+    expect(normalHit.multiplier).toBe(1);
+    expect(normalHit.finalDamage).toBe(25);
+
+    // Critical hit: ceil(25 * 1.5) = 38
+    const critHit = calculateAttackDamage(attacker, 5, 'fire', config, true);
+    expect(critHit.criticalHitApplied).toBe(true);
+    expect(critHit.multiplier).toBe(1.5);
+    expect(critHit.finalDamage).toBe(38);
+
+    // Critical + RP=0: ceil(25 * 1.5 * 1.5) = ceil(56.25) = 57
+    const critWithRpZero = calculateAttackDamage(attacker, 0, 'fire', config, true);
+    expect(critWithRpZero.criticalHitApplied).toBe(true);
+    expect(critWithRpZero.rpZeroMultiplierApplied).toBe(true);
+    expect(critWithRpZero.multiplier).toBe(2.25);
+    expect(critWithRpZero.finalDamage).toBe(57);
   });
 });

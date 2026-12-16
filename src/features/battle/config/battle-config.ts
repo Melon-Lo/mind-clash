@@ -31,6 +31,11 @@ export const DEFAULT_ATTRIBUTE_ADVANTAGE_MAP: AttributeAdvantageMap = {
 export const CONFIRMED_RP_ZERO_DAMAGE_MULTIPLIER = 1.5;
 
 /**
+ * 已確認規則：攻擊暴擊時造成的傷害倍率為 1.5 倍（搭配 Math.ceil）。
+ */
+export const CONFIRMED_CRIT_DAMAGE_MULTIPLIER = 1.5;
+
+/**
  * 已確認規則：每回合雙方固定排滿指定格數，至少為 6 格（預設 6 格）。
  */
 export const DEFAULT_REQUIRED_COMMAND_SLOTS = MIN_REQUIRED_COMMAND_SLOTS;
@@ -40,6 +45,7 @@ export const DEFAULT_REQUIRED_COMMAND_SLOTS = MIN_REQUIRED_COMMAND_SLOTS;
  * - baseAttackDamage：各屬性攻擊額外基礎傷害（預設為 0，實際傷害仍會加上通用與屬性攻擊力）。
  * - defendVsBreakGeneralAtkMultiplier：Defend vs Break 以「通用攻擊力 + 三屬性攻擊力」計算破防傷害時的倍率（預設 1）。
  * - rpZeroDamageMultiplier：指令開始時 RP 為 0 的受傷倍率（1.5 倍，搭配 Math.ceil）。
+ * - critDamageMultiplier：攻擊暴擊時的傷害倍率（1.5 倍，搭配 Math.ceil）。
  */
 export const DEFAULT_DAMAGE_CONFIG: DamageConfig = {
   baseAttackDamage: {
@@ -49,6 +55,7 @@ export const DEFAULT_DAMAGE_CONFIG: DamageConfig = {
   },
   defendVsBreakGeneralAtkMultiplier: 1,
   rpZeroDamageMultiplier: CONFIRMED_RP_ZERO_DAMAGE_MULTIPLIER,
+  critDamageMultiplier: CONFIRMED_CRIT_DAMAGE_MULTIPLIER,
 };
 
 /**
@@ -147,41 +154,44 @@ export const DEFAULT_TEST_CHARACTERS: Readonly<Record<PlayerSide, Character>> = 
     id: 'char-player-a',
     name: '我方',
     stats: {
-      hp: 100,
-      mp: 10,
+      hp: 200,
+      mp: 15,
       ep: 10,
       rp: 10,
-      initialHp: 100,
-      initialMp: 10,
+      initialHp: 200,
+      initialMp: 15,
       initialEp: 0,
       initialRp: 10,
       generalAtk: 10,
       elementalAtk: {
-        water: 5,
-        fire: 5,
-        earth: 5,
+        water: 3,
+        fire: 3,
+        earth: 3,
       },
       insight: 3,
+      critRate: 10,
     },
   },
   playerB: {
     id: 'char-player-b',
     name: '敵方',
     stats: {
-      hp: 100,
-      mp: 10,
+      hp: 200,
+      mp: 15,
       ep: 10,
       rp: 10,
-      initialHp: 100,
-      initialMp: 10,
+      initialHp: 200,
+      initialMp: 15,
       initialEp: 0,
       initialRp: 10,
       generalAtk: 10,
       elementalAtk: {
-        water: 5,
-        fire: 5,
-        earth: 5,
+        water: 3,
+        fire: 3,
+        earth: 3,
       },
+      insight: 3,
+      critRate: 10,
     },
   },
 };

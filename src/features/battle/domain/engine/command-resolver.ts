@@ -12,6 +12,7 @@ import {
   calculateAttackDamage,
   calculateBreakDamage,
   createZeroDamageBreakdown,
+  rollCriticalHit,
 } from './damage-calculator.ts';
 
 export interface CommandClashParticipant {
@@ -74,8 +75,10 @@ function resolveSuccessfulAttackHit(
   attacker: CommandClashParticipant,
   defender: CommandClashParticipant,
   config: BattleConfig,
+  rng: () => number,
 ): Readonly<Record<PlayerSide, CommandResolutionSideResult>> {
   const attribute = getRequiredAttackAttribute(attacker, config);
+  const isCritical = rollCriticalHit(attacker.character.stats.critRate, rng);
   const attackerResult: CommandResolutionSideResult = {
     ...buildDefaultSideResult(attacker),
     commandSucceeded: true,
@@ -89,6 +92,7 @@ function resolveSuccessfulAttackHit(
       defender.rpAtStepStart,
       attribute,
       config,
+      isCritical,
     ),
   };
   return buildOutcomePair(attackerResult, defenderResult);
@@ -99,17 +103,30 @@ function resolveSameAttributeClash(
   participantB: CommandClashParticipant,
   attribute: AttributeType,
   config: BattleConfig,
+  rng: () => number,
 ): Readonly<Record<PlayerSide, CommandResolutionSideResult>> {
   const rpLoss = -config.rp.sameAttributeClashLoss;
   const aZeroAtStart = participantA.rpAtStepStart === 0;
   const bZeroAtStart = participantB.rpAtStepStart === 0;
 
   const damageToA = aZeroAtStart
-    ? calculateAttackDamage(participantB.character, participantA.rpAtStepStart, attribute, config)
+    ? calculateAttackDamage(
+        participantB.character,
+        participantA.rpAtStepStart,
+        attribute,
+        config,
+        rollCriticalHit(participantB.character.stats.critRate, rng),
+      )
     : createZeroDamageBreakdown(participantA.rpAtStepStart);
 
   const damageToB = bZeroAtStart
-    ? calculateAttackDamage(participantA.character, participantB.rpAtStepStart, attribute, config)
+    ? calculateAttackDamage(
+        participantA.character,
+        participantB.rpAtStepStart,
+        attribute,
+        config,
+        rollCriticalHit(participantA.character.stats.critRate, rng),
+      )
     : createZeroDamageBreakdown(participantB.rpAtStepStart);
 
   // 雙方只有「自己造成傷害且未受到傷害」的一方指令算成功：
@@ -145,6 +162,7 @@ function resolveAttackVsAttack(
   participantA: CommandClashParticipant,
   participantB: CommandClashParticipant,
   config: BattleConfig,
+  rng: () => number,
 ): {
   readonly attributeMatchupForPlayerA: AttributeMatchupResult;
   readonly sides: Readonly<Record<PlayerSide, CommandResolutionSideResult>>;
@@ -156,18 +174,18 @@ function resolveAttackVsAttack(
   if (matchup === 'advantage') {
     return {
       attributeMatchupForPlayerA: matchup,
-      sides: resolveSuccessfulAttackHit(participantA, participantB, config),
+      sides: resolveSuccessfulAttackHit(participantA, participantB, config, rng),
     };
   }
   if (matchup === 'disadvantage') {
     return {
       attributeMatchupForPlayerA: matchup,
-      sides: resolveSuccessfulAttackHit(participantB, participantA, config),
+      sides: resolveSuccessfulAttackHit(participantB, participantA, config, rng),
     };
   }
   return {
     attributeMatchupForPlayerA: matchup,
-    sides: resolveSameAttributeClash(participantA, participantB, attrA, config),
+    sides: resolveSameAttributeClash(participantA, participantB, attrA, config, rng),
   };
 }
 
@@ -204,9 +222,10 @@ function resolveAttackVsBreak(
   participantA: CommandClashParticipant,
   participantB: CommandClashParticipant,
   config: BattleConfig,
+  rng: () => number,
 ): Readonly<Record<PlayerSide, CommandResolutionSideResult>> {
   const [attacker, breaker] = orderByCategory(participantA, participantB, 'attack', config);
-  return resolveSuccessfulAttackHit(attacker, breaker, config);
+  return resolveSuccessfulAttackHit(attacker, breaker, config, rng);
 }
 
 function resolveDefendVsBreak(
@@ -236,6 +255,7 @@ export function resolveCommandClash(
   participantA: CommandClashParticipant,
   participantB: CommandClashParticipant,
   config: BattleConfig,
+  rng: () => number = Math.random,
 ): CommandResolutionResult {
   const interactionType = classifyCommandInteraction(
     participantA.commandType,
@@ -245,7 +265,7 @@ export function resolveCommandClash(
 
   switch (interactionType) {
     case 'attack_vs_attack': {
-      const result = resolveAttackVsAttack(participantA, participantB, config);
+      const result = resolveAttackVsAttack(participantA, participantB, config, rng);
       return {
         interactionType,
         attributeMatchupForPlayerA: result.attributeMatchupForPlayerA,
@@ -262,7 +282,7 @@ export function resolveCommandClash(
       return {
         interactionType,
         attributeMatchupForPlayerA: null,
-        sides: resolveAttackVsBreak(participantA, participantB, config),
+        sides: resolveAttackVsBreak(participantA, participantB, config, rng),
       };
     case 'defend_vs_break':
       return {

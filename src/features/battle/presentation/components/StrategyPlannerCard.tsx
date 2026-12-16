@@ -1,4 +1,4 @@
-﻿import { type DragEvent, type ReactNode, useState } from 'react';
+import { type DragEvent, type ReactNode, useState } from 'react';
 
 import {
   createDefaultCommandSequence,
@@ -128,7 +128,7 @@ export function StrategyPlannerCard({
     if (!skill) {
       return null;
     }
-    const epCost = getSequenceEpCost(skill.sequence, config);
+    const epCost = getSequenceEpCost(skill.sequence, config) + (skill.epCost ?? 0);
     if (
       !canFitSequenceInPool(skill.sequence, remainingPool) ||
       !canPlaceAtSlot(items, startSlot, skill.sequence.length, totalSlots) ||
@@ -617,7 +617,7 @@ export function StrategyPlannerCard({
                     if (formationCount <= 0) {
                       return [];
                     }
-                    const epCost = getSequenceEpCost(skill.sequence, config);
+                    const epCost = getSequenceEpCost(skill.sequence, config) + (skill.epCost ?? 0);
                     const hasEnoughMp = skill.mpCost <= availableMp;
                     const hasEnoughEp = epCost <= availableEp;
                     const hasFreeSlot =

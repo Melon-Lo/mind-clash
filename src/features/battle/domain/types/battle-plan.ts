@@ -33,6 +33,8 @@ export interface SkillReservation {
   readonly endSlot: number;
   readonly reservedMp: number;
   readonly mpReservationId: string;
+  readonly reservedEp?: number;
+  readonly epReservationId?: string;
   readonly status: SkillReservationStatus;
   readonly resolvedSlotCount: number;
   readonly hasAnySucceededCommand: boolean;

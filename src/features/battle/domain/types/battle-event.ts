@@ -34,6 +34,7 @@ export interface DamageBreakdown {
   readonly rawDamage: number;
   readonly rpAtStepStart: number;
   readonly rpZeroMultiplierApplied: boolean;
+  readonly criticalHitApplied: boolean;
   readonly multiplier: number;
   readonly finalDamage: number;
 }

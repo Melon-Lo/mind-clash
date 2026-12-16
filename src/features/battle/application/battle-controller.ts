@@ -83,6 +83,9 @@ export function updateCharacterInStrategy(
     ...(updatedCharacter.stats.insight !== undefined
       ? { insight: Math.min(10, Math.max(0, Math.floor(updatedCharacter.stats.insight))) }
       : {}),
+    ...(updatedCharacter.stats.critRate !== undefined
+      ? { critRate: Math.min(100, Math.max(0, updatedCharacter.stats.critRate)) }
+      : {}),
   };
 
   const nextCharacter: Character = {

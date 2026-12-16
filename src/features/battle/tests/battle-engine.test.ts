@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildEnemyIntelView } from '../application/enemy-intel.ts';
 import {
   type BattleConfig,
   buildBattlePlan,
@@ -7,6 +8,7 @@ import {
   type CommandType,
   createBattleConfig,
   createBattleState,
+  DEFAULT_BATTLE_CONFIG,
   initializeBattle,
   resolveAllCommands,
   resolveNextCommand,
@@ -491,5 +493,134 @@ describe('battle-engine', () => {
     expect(s2.events[1].fighters.playerA.triggeredSkill).toBe(true);
     expect(s2.events[1].fighters.playerB.hpDelta).toBe(-25);
     expect(s2.events[1].fighters.playerB.after.hp).toBe(55);
+  });
+
+  it('applies elemental attack bonus for attack skills and executes support skills (RP/EP/MP/HP/MindEye)', () => {
+    const fighterA = makeFighter('A', {
+      hp: 200,
+      initialHp: 150,
+      mp: 15,
+      initialMp: 10,
+      ep: 10,
+      initialEp: 5,
+      rp: 10,
+      initialRp: 3,
+      generalAtk: 10,
+      elementalAtk: { water: 4, fire: 6, earth: 2 },
+      insight: 0,
+    });
+    const fighterB = makeFighter('B', {
+      hp: 200,
+      initialHp: 200,
+      mp: 15,
+      initialMp: 15,
+      ep: 10,
+      initialEp: 5,
+      rp: 10,
+      initialRp: 10,
+      generalAtk: 10,
+      elementalAtk: { water: 3, fire: 3, earth: 3 },
+    });
+
+    const state = initializeBattle({ playerA: fighterA, playerB: fighterB }, DEFAULT_BATTLE_CONFIG);
+
+    // 測試 1：蒸氣 (AW+AF, 基礎 8 + 水 4 + 火 6 = 18) 與 甘霖 (AW+D, HP +30)
+    // 注意：A 在 slot 0,1 出 AW+AF 對抗 B 的 AF+AE (slot 0 水剋火贏，slot 1 火打地輸但受單格傷害會打斷招式 -> 故 B 在 slot 1 出 D 讓 A 無傷發動蒸氣)
+    const round1 = submitBattlePlans(state, {
+      playerA: {
+        commands: ['AW', 'AF', 'AW', 'D', 'B', 'AE'],
+        skillPlacements: [
+          { skillId: 'steam', startSlot: 0 },
+          { skillId: 'rain', startSlot: 2 },
+        ],
+      },
+      playerB: {
+        commands: ['AF', 'D', 'AF', 'AE', 'AE', 'AW'],
+        skillPlacements: [],
+      },
+    });
+    expect(round1.ok).toBe(true);
+    if (!round1.ok) return;
+
+    const r1s1 = resolveNextCommand(round1.state);
+    const r1s2 = resolveNextCommand(r1s1.state);
+    // slot 1 觸發蒸氣：傷害 = 8 + 4 + 6 = 18，且 slot 0 造成 14 指令傷 (10+4)，B 總共受 32 傷
+    expect(r1s2.events[1].fighters.playerA.triggeredSkill).toBe(true);
+    expect(r1s2.state.fighters.playerB.hp).toBe(200 - 14 - 18);
+
+    const r1s3 = resolveNextCommand(r1s2.state);
+    const r1s4 = resolveNextCommand(r1s3.state);
+    // slot 3 A 出 D 成功擋下 AF，無傷發動甘霖：HP 從 150 -> 180
+    expect(r1s4.events[3].fighters.playerA.triggeredSkill).toBe(true);
+    expect(r1s4.state.fighters.playerA.hp).toBe(180);
+
+    // 繼續到回合結束，測試靜心 EP 不足驗證與心眼狀態
+    const r1End = runClashToRoundEnd(r1s4.state);
+    expect(r1End.state.phase).toBe('strategy');
+
+    // 靜心 (D+AW) 需要指令 D (1 EP) + 招式 (2 EP) = 3 EP；若只有 2 EP 應被拒絕
+    const lowEpPlan = buildBattlePlan({
+      commands: ['D', 'AW', 'AF', 'AF', 'AE', 'AE'],
+      skillPlacements: [{ skillId: 'serenity', startSlot: 0 }],
+      availableMp: 10,
+      availableEp: 2,
+      config: DEFAULT_BATTLE_CONFIG,
+    });
+    expect(lowEpPlan.isValid).toBe(false);
+    expect(lowEpPlan.validationErrors.some((e) => e.code === 'INSUFFICIENT_EP')).toBe(true);
+
+    // 測試受傷打斷心眼與靜心成功回復 MP
+    const round2 = submitBattlePlans(r1End.state, {
+      playerA: {
+        commands: ['D', 'AW', 'AW', 'AF', 'AE', 'AE'],
+        skillPlacements: [{ skillId: 'serenity', startSlot: 0 }],
+      },
+      playerB: {
+        commands: ['AF', 'AF', 'AW', 'AW', 'AE', 'AE'],
+        skillPlacements: [],
+      },
+    });
+    expect(round2.ok).toBe(true);
+    if (!round2.ok) return;
+
+    const r2s2 = resolveNextCommand(resolveNextCommand(round2.state).state);
+    // slot 0 A 的 D 擋下 AF，無傷發動靜心：MP +5 (且消耗指令 EP 1 + 靜心 EP 2)
+    expect(r2s2.events[r2s2.events.length - 1].fighters.playerA.triggeredSkill).toBe(true);
+    const r2End = runClashToRoundEnd(r2s2.state);
+    expect(r2End.state.fighters.playerA.mindEyeActive).toBe(false);
+
+    const round3 = submitBattlePlans(r2End.state, {
+      playerA: {
+        commands: ['B', 'D', 'AW', 'AF', 'AE', 'AE'],
+        skillPlacements: [{ skillId: 'mind_eye', startSlot: 0 }],
+      },
+      playerB: {
+        commands: ['D', 'AF', 'AW', 'AW', 'AE', 'AE'],
+        skillPlacements: [],
+      },
+    });
+    expect(round3.ok).toBe(true);
+    if (!round3.ok) return;
+
+    const r3End = runClashToRoundEnd(round3.state);
+    expect(r3End.state.fighters.playerA.mindEyeActive).toBe(true);
+
+    // 心眼開啟時，即使 insight=0 也能看清敵方下一回合全部行動
+    const intelWithMindEye = buildEnemyIntelView(
+      {
+        planInput: {
+          commands: ['AW', 'AF', 'AE', 'D', 'B', 'AW'],
+          skillPlacements: [],
+        },
+        slotRevealOrder: [0, 1, 2, 3, 4, 5],
+        poolRevealOrder: ['AW', 'AF', 'AE', 'D', 'B'],
+        skillRevealOrder: [],
+        statRevealOrder: ['hp'],
+      },
+      0,
+      DEFAULT_BATTLE_CONFIG,
+      r3End.state.fighters.playerA.mindEyeActive,
+    );
+    expect(intelWithMindEye.slots).toEqual(['AW', 'AF', 'AE', 'D', 'B', 'AW']);
   });
 });

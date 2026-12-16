@@ -1,6 +1,7 @@
 import type { BattleConfig } from '../types/battle-config.ts';
 import type { SkillEvaluationRecord, SkillFailureReason } from '../types/battle-event.ts';
 import type { BattlePlan, PlanValidationError, SkillReservation } from '../types/battle-plan.ts';
+import type { Character } from '../types/character.ts';
 import type { CommandType } from '../types/command.ts';
 import type { ResourceBalance, ResourceReservation } from '../types/resource.ts';
 import type { Skill, SkillEffectConfig } from '../types/skill.ts';
@@ -28,6 +29,9 @@ export interface SkillSlotUpdateResult {
   readonly mpBalance: ResourceBalance;
   readonly mpConsumed: number;
   readonly mpReleased: number;
+  readonly epBalance?: ResourceBalance;
+  readonly epConsumed: number;
+  readonly epReleased: number;
   readonly evaluations: readonly SkillEvaluationRecord[];
 }
 
@@ -183,17 +187,33 @@ export function evaluateSkillSuccess(reservation: SkillReservation): {
 
 /**
  * 取得招式成功後應套用的效果設定清單，交由戰鬥引擎於結算階段執行。
+ * 若提供 caster，會將帶有 bonusAttributes 的傷害效果解析為含屬性攻擊力加成的最終數值。
  */
-export function resolveSkillEffects(skill: Skill | undefined): readonly SkillEffectConfig[] {
+export function resolveSkillEffects(
+  skill: Skill | undefined,
+  caster?: Character,
+): readonly SkillEffectConfig[] {
   if (!skill) {
     return [];
   }
-  return skill.effects;
+  return skill.effects.map((effect) => {
+    if (effect.type === 'bonus_damage' && effect.bonusAttributes && caster) {
+      const elementalBonus = effect.bonusAttributes.reduce(
+        (sum, attr) => sum + caster.stats.elementalAtk[attr],
+        0,
+      );
+      return {
+        ...effect,
+        amount: effect.amount + elementalBonus,
+      };
+    }
+    return effect;
+  });
 }
 
 /**
  * 在單一指令位置結算後，更新涵蓋該位置的招式進度；
- * 若該位置恰好為招式最後一個組成指令，立即判定成敗並扣除或釋放預留 MP。
+ * 若該位置恰好為招式最後一個組成指令，立即判定成敗並扣除或釋放預留 MP（與招式 EP）。
  */
 export function updateSkillProgressOnSlot(
   plan: BattlePlan,
@@ -202,11 +222,16 @@ export function updateSkillProgressOnSlot(
   commandSucceeded: boolean,
   tookHpDamage: boolean,
   config: BattleConfig,
+  caster?: Character,
+  epBalance?: ResourceBalance,
 ): SkillSlotUpdateResult {
   let nextMpBalance = mpBalance;
+  let nextEpBalance = epBalance;
   let nextResourceReservations: readonly ResourceReservation[] = plan.resourceReservations;
   let mpConsumed = 0;
   let mpReleased = 0;
+  let epConsumed = 0;
+  let epReleased = 0;
   const evaluations: SkillEvaluationRecord[] = [];
 
   const nextSkillReservations = plan.skillReservations.map((reservation) => {
@@ -247,7 +272,19 @@ export function updateSkillProgressOnSlot(
       nextResourceReservations = consumeResult.reservations;
       mpConsumed += consumeResult.consumedAmount;
 
-      const appliedEffects = resolveSkillEffects(skill);
+      if (nextEpBalance && reservation.epReservationId) {
+        const epConsumeResult = consumeReservation(
+          nextEpBalance,
+          nextResourceReservations,
+          reservation.epReservationId,
+          'EP',
+        );
+        nextEpBalance = epConsumeResult.balance;
+        nextResourceReservations = epConsumeResult.reservations;
+        epConsumed += epConsumeResult.consumedAmount;
+      }
+
+      const appliedEffects = resolveSkillEffects(skill, caster);
       evaluations.push({
         reservationId: reservation.id,
         skillId: reservation.skillId,
@@ -277,6 +314,18 @@ export function updateSkillProgressOnSlot(
     nextResourceReservations = releaseResult.reservations;
     mpReleased += releaseResult.releasedAmount;
 
+    if (nextEpBalance && reservation.epReservationId) {
+      const epReleaseResult = releaseReservation(
+        nextEpBalance,
+        nextResourceReservations,
+        reservation.epReservationId,
+        'EP',
+      );
+      nextEpBalance = epReleaseResult.balance;
+      nextResourceReservations = epReleaseResult.reservations;
+      epReleased += epReleaseResult.releasedAmount;
+    }
+
     evaluations.push({
       reservationId: reservation.id,
       skillId: reservation.skillId,
@@ -305,6 +354,9 @@ export function updateSkillProgressOnSlot(
     mpBalance: nextMpBalance,
     mpConsumed,
     mpReleased,
+    ...(nextEpBalance ? { epBalance: nextEpBalance } : {}),
+    epConsumed,
+    epReleased,
     evaluations,
   };
 }

@@ -31,6 +31,8 @@ export interface DamageConfig {
   readonly defendVsBreakGeneralAtkMultiplier: number;
   /** 當角色於本次指令開始時 RP 為 0 時，受到 HP 傷害的倍率（搭配 Math.ceil 無條件進位） */
   readonly rpZeroDamageMultiplier: number;
+  /** 攻擊暴擊時的傷害倍率（預設 1.5 倍，搭配 Math.ceil 無條件進位） */
+  readonly critDamageMultiplier: number;
 }
 
 /**

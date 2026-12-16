@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 
 import { createBattleConfig, DEFAULT_BATTLE_CONFIG } from '../../config/battle-config.ts';
 import {
@@ -284,6 +284,26 @@ export function BattleConfigEditor({ config, disabled, onChange }: BattleConfigE
                       damage: {
                         ...config.damage,
                         rpZeroDamageMultiplier: Math.max(1, parseNonNegativeNumber(e.target.value)),
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className={FIELD_LABEL_CLASS}>
+                暴擊傷害倍率
+                <input
+                  type="number"
+                  className={FIELD_INPUT_CLASS}
+                  min={1}
+                  step={0.1}
+                  value={config.damage.critDamageMultiplier}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      damage: {
+                        ...config.damage,
+                        critDamageMultiplier: Math.max(1, parseNonNegativeNumber(e.target.value)),
                       },
                     })
                   }

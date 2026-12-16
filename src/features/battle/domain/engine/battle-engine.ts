@@ -82,6 +82,7 @@ function cloneCharacter(character: Character): Character {
       generalAtk: character.stats.generalAtk,
       elementalAtk: { ...character.stats.elementalAtk },
       ...(character.stats.insight !== undefined ? { insight: character.stats.insight } : {}),
+      ...(character.stats.critRate !== undefined ? { critRate: character.stats.critRate } : {}),
     },
   };
 }
@@ -104,6 +105,7 @@ function createInitialFighterState(side: PlayerSide, character: Character): Figh
     mp: createResourceBalance(clampInitialResource(cloned.stats.initialMp, cloned.stats.mp), 0),
     ep: createResourceBalance(clampInitialResource(cloned.stats.initialEp, cloned.stats.ep), 0),
     plan: null,
+    mindEyeActive: false,
   };
 }
 
@@ -174,6 +176,7 @@ export function startClashPhase(
     mp: createResourceBalance(fighter.mp.current, plan.totalReservedMp),
     ep: createResourceBalance(fighter.ep.current, plan.totalReservedEp),
     plan,
+    mindEyeActive: false,
   });
 
   return {
@@ -221,7 +224,10 @@ function releaseRemainingResourcesForFighter(fighter: FighterBattleState): {
 /**
  * 依規格第十一節的固定順序執行下一個指令槽位的交鋒結算，回傳新的 BattleResult。
  */
-export function resolveNextCommand(state: BattleState): BattleResult {
+export function resolveNextCommand(
+  state: BattleState,
+  rng: () => number = Math.random,
+): BattleResult {
   if (state.phase !== 'clash') {
     throw new Error(`Cannot resolve command when current phase is ${state.phase}`);
   }
@@ -263,6 +269,7 @@ export function resolveNextCommand(state: BattleState): BattleResult {
       rpAtStepStart: beforeB.rp,
     },
     state.config,
+    rng,
   );
 
   const settleSingleSide = (
@@ -296,7 +303,7 @@ export function resolveNextCommand(state: BattleState): BattleResult {
       resourceReservations: epConsume.reservations,
     };
 
-    // 11-14. 更新招式區間進度；若為招式最後指令則立即判定並扣除/釋放預留 MP
+    // 11-14. 更新招式區間進度；若為招式最後指令則立即判定並扣除/釋放預留 MP（與招式 EP）
     const tookHpDamage = sideResolution.damageTaken.finalDamage > 0;
     const skillUpdate = updateSkillProgressOnSlot(
       planAfterEp,
@@ -305,15 +312,61 @@ export function resolveNextCommand(state: BattleState): BattleResult {
       sideResolution.commandSucceeded,
       tookHpDamage,
       state.config,
+      fighter.character,
+      epAfterRecovery,
     );
+
+    let finalHp = nextHp;
+    let finalRp = nextRp;
+    let finalMp = skillUpdate.mpBalance;
+    let finalEp = skillUpdate.epBalance ?? epAfterRecovery;
+    let nextMindEyeActive = fighter.mindEyeActive ?? false;
+
+    for (const evaluation of skillUpdate.evaluations) {
+      if (!evaluation.triggered) {
+        continue;
+      }
+      for (const effect of evaluation.appliedEffects) {
+        switch (effect.type) {
+          case 'restore_hp':
+            finalHp = Math.min(fighter.character.stats.hp, finalHp + effect.amount);
+            break;
+          case 'restore_rp':
+            finalRp = Math.min(fighter.character.stats.rp, finalRp + effect.amount);
+            break;
+          case 'restore_mp': {
+            const recovered = recoverResource(finalMp, effect.amount);
+            finalMp = createResourceBalance(
+              Math.min(fighter.character.stats.mp, recovered.current),
+              recovered.reserved,
+            );
+            break;
+          }
+          case 'restore_ep': {
+            const recovered = recoverResource(finalEp, effect.amount);
+            finalEp = createResourceBalance(
+              Math.min(fighter.character.stats.ep, recovered.current),
+              recovered.reserved,
+            );
+            break;
+          }
+          case 'grant_mind_eye':
+            nextMindEyeActive = true;
+            break;
+          default:
+            break;
+        }
+      }
+    }
 
     const updatedFighter: FighterBattleState = {
       ...fighter,
-      hp: nextHp,
-      rp: nextRp,
-      ep: epAfterRecovery,
-      mp: skillUpdate.mpBalance,
+      hp: finalHp,
+      rp: finalRp,
+      ep: finalEp,
+      mp: finalMp,
       plan: skillUpdate.plan,
+      mindEyeActive: nextMindEyeActive,
     };
 
     const after = captureSnapshot(updatedFighter);
@@ -325,7 +378,7 @@ export function resolveNextCommand(state: BattleState): BattleResult {
       damageTaken: sideResolution.damageTaken,
       hpDelta: after.hp - before.hp,
       rpDelta: after.rp - before.rp,
-      epConsumed: epConsume.consumedAmount,
+      epConsumed: epConsume.consumedAmount + skillUpdate.epConsumed,
       epRecovered: sideResolution.epRecovery,
       epDelta: after.ep.current - before.ep.current,
       mpConsumed: skillUpdate.mpConsumed,

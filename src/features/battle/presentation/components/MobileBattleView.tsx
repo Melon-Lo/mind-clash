@@ -1,4 +1,4 @@
-import { Eye, Pause, Play, StepForward, Swords } from 'lucide-react';
+﻿import { Eye, Pause, Play, StepForward, Swords } from 'lucide-react';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -16,7 +16,7 @@ import { useToast } from '@/components/use-toast.ts';
 import { getRemainingCommandPool } from '../../application/battle-planner.ts';
 import type { EnemyIntelView } from '../../application/enemy-intel.ts';
 import type { BattleConfig } from '../../domain/types/battle-config.ts';
-import type { BattleEvent } from '../../domain/types/battle-event.ts';
+import type { BattleEvent, SkillEvaluationRecord } from '../../domain/types/battle-event.ts';
 import type { BattlePlan } from '../../domain/types/battle-plan.ts';
 import type { BattleState } from '../../domain/types/battle-state.ts';
 import type { Character, PlayerSide } from '../../domain/types/character.ts';
@@ -302,6 +302,31 @@ function resolveSequenceDrop(
   return { mode: 'invalid' };
 }
 
+function collectSkillRestorePopups(evaluations: readonly SkillEvaluationRecord[]): {
+  readonly hpHeal: number;
+  readonly extraLabels: readonly string[];
+} {
+  let hpHeal = 0;
+  const extraLabels: string[] = [];
+  for (const evaluation of evaluations) {
+    if (!evaluation.triggered) continue;
+    for (const effect of evaluation.appliedEffects) {
+      if (effect.type === 'restore_hp' && effect.amount > 0) {
+        hpHeal += effect.amount;
+      } else if (effect.type === 'restore_rp' && effect.amount > 0) {
+        extraLabels.push(`+${effect.amount} RP`);
+      } else if (effect.type === 'restore_ep' && effect.amount > 0) {
+        extraLabels.push(`+${effect.amount} EP`);
+      } else if (effect.type === 'restore_mp' && effect.amount > 0) {
+        extraLabels.push(`+${effect.amount} MP`);
+      } else if (effect.type === 'grant_mind_eye') {
+        extraLabels.push('✦ 心眼');
+      }
+    }
+  }
+  return { hpHeal, extraLabels };
+}
+
 export function MobileBattleView({
   battleState,
   itemsA,
@@ -317,6 +342,7 @@ export function MobileBattleView({
 }: MobileBattleViewProps) {
   const [modalMode, setModalMode] = useState<'none' | 'log' | 'config'>('none');
   const [showEnemyIntel, setShowEnemyIntel] = useState(false);
+  const [showMindEyeTip, setShowMindEyeTip] = useState(false);
   const [paletteTab, setPaletteTab] = useState<'all' | 'commands' | 'skills'>('all');
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
@@ -514,7 +540,7 @@ export function MobileBattleView({
     if (phase !== 'strategy') {
       return false;
     }
-    const epCost = getSequenceEpCost(skill.sequence, config);
+    const epCost = getSequenceEpCost(skill.sequence, config) + (skill.epCost ?? 0);
     if (
       skill.mpCost > availableMp ||
       epCost > availableEp ||
@@ -1008,9 +1034,15 @@ export function MobileBattleView({
   const skillDamageToPlayer = enemyEventData
     ? sumTriggeredSkillBonusDamage(enemyEventData.skillEvaluations)
     : 0;
+  const playerRestorePopups = playerEventData
+    ? collectSkillRestorePopups(playerEventData.skillEvaluations)
+    : { hpHeal: 0, extraLabels: [] };
+  const enemyRestorePopups = enemyEventData
+    ? collectSkillRestorePopups(enemyEventData.skillEvaluations)
+    : { hpHeal: 0, extraLabels: [] };
 
-  const commandDamageToEnemy = Math.max(0, -(enemyEventData?.hpDelta ?? 0) - skillDamageToEnemy);
-  const commandDamageToPlayer = Math.max(0, -(playerEventData?.hpDelta ?? 0) - skillDamageToPlayer);
+  const commandDamageToEnemy = enemyEventData?.damageTaken.finalDamage ?? 0;
+  const commandDamageToPlayer = playerEventData?.damageTaken.finalDamage ?? 0;
 
   const isCommandReveal = phase === 'clash' && !isShowingSkillStep && animBeat === 'reveal';
   const isCommandImpact = phase === 'clash' && !isShowingSkillStep && animBeat === 'impact';
@@ -1099,6 +1131,21 @@ export function MobileBattleView({
       }
       if (skillDamageToPlayer > 0) {
         lines.push(`對 ${names.playerA} 造成 ${skillDamageToPlayer} 點招式傷害！`);
+      }
+      for (const sideData of [
+        { name: names.playerA, evals: a.skillEvaluations },
+        { name: names.playerB, evals: b.skillEvaluations },
+      ]) {
+        for (const ev of sideData.evals) {
+          if (!ev.triggered) continue;
+          for (const ef of ev.appliedEffects) {
+            if (ef.type === 'restore_hp') lines.push(`${sideData.name} HP +${ef.amount}！`);
+            else if (ef.type === 'restore_rp') lines.push(`${sideData.name} RP +${ef.amount}！`);
+            else if (ef.type === 'restore_ep') lines.push(`${sideData.name} EP +${ef.amount}！`);
+            else if (ef.type === 'restore_mp') lines.push(`${sideData.name} MP +${ef.amount}！`);
+            else if (ef.type === 'grant_mind_eye') lines.push(`${sideData.name} 進入心眼狀態！`);
+          }
+        }
       }
       return lines;
     }
@@ -1292,14 +1339,11 @@ export function MobileBattleView({
                   className="animate-clash-flip flex flex-col items-center gap-1 text-center [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.9)]"
                 >
                   <span className="text-xs tracking-wider text-amber-300">✦ 招式發動</span>
-                  {triggeredSkillsInStep.map((s) => {
-                    const targetName = s.side === 'playerA' ? names.playerB : names.playerA;
-                    return (
-                      <span key={`spot-sk-${s.side}-${s.skillName}`} className="text-sm text-white">
-                        {s.name} 對 {targetName} 發動【{s.skillName}】
-                      </span>
-                    );
-                  })}
+                  {triggeredSkillsInStep.map((s) => (
+                    <span key={`spot-sk-${s.side}-${s.skillName}`} className="text-sm text-white">
+                      {s.name} 施展【{s.skillName}】
+                    </span>
+                  ))}
                 </div>
               ) : (
                 <div
@@ -1399,6 +1443,11 @@ export function MobileBattleView({
                       {breakBonusLabel}
                     </span>
                   )}
+                  {enemyEventData.damageTaken.criticalHitApplied && (
+                    <span className="rounded bg-rose-600 px-1.5 py-0.2 font-mono text-[11px] text-white shadow">
+                      暴擊 ×{config.damage.critDamageMultiplier}!
+                    </span>
+                  )}
                   {enemyEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       虛弱 ×1.5!
@@ -1416,6 +1465,25 @@ export function MobileBattleView({
                   </span>
                 </div>
               )}
+              {isHitReady &&
+                isSkillImpact &&
+                (enemyRestorePopups.hpHeal > 0 || enemyRestorePopups.extraLabels.length > 0) && (
+                  <div className="animate-damage-float flex flex-col items-center gap-0.5">
+                    {enemyRestorePopups.hpHeal > 0 && (
+                      <span className="font-mono text-xl text-emerald-400 [-webkit-text-stroke:1px_#052e16] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                        +{enemyRestorePopups.hpHeal}
+                      </span>
+                    )}
+                    {enemyRestorePopups.extraLabels.map((lbl) => (
+                      <span
+                        key={`enemy-restore-${lbl}`}
+                        className="rounded bg-emerald-950/90 px-1.5 font-mono text-xs text-emerald-300 shadow"
+                      >
+                        {lbl}
+                      </span>
+                    ))}
+                  </div>
+                )}
               {isHitReady && isCommandImpact && enemyEventData && enemyEventData.rpDelta < 0 && (
                 <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs text-amber-300">
                   {enemyEventData.rpDelta} RP
@@ -1510,6 +1578,11 @@ export function MobileBattleView({
                       {breakBonusLabel}
                     </span>
                   )}
+                  {playerEventData.damageTaken.criticalHitApplied && (
+                    <span className="rounded bg-rose-600 px-1.5 py-0.2 font-mono text-[11px] text-white shadow">
+                      暴擊 ×{config.damage.critDamageMultiplier}!
+                    </span>
+                  )}
                   {playerEventData.damageTaken.rpZeroMultiplierApplied && (
                     <span className="rounded bg-amber-500 px-1.5 py-0.2 font-mono text-[11px] text-slate-950 shadow">
                       虛弱 ×1.5!
@@ -1527,6 +1600,25 @@ export function MobileBattleView({
                   </span>
                 </div>
               )}
+              {isHitReady &&
+                isSkillImpact &&
+                (playerRestorePopups.hpHeal > 0 || playerRestorePopups.extraLabels.length > 0) && (
+                  <div className="animate-damage-float flex flex-col items-center gap-0.5">
+                    {playerRestorePopups.hpHeal > 0 && (
+                      <span className="font-mono text-xl text-emerald-400 [-webkit-text-stroke:1px_#052e16] [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_6px_rgba(0,0,0,0.95)]">
+                        +{playerRestorePopups.hpHeal}
+                      </span>
+                    )}
+                    {playerRestorePopups.extraLabels.map((lbl) => (
+                      <span
+                        key={`player-restore-${lbl}`}
+                        className="rounded bg-emerald-950/90 px-1.5 font-mono text-xs text-emerald-300 shadow"
+                      >
+                        {lbl}
+                      </span>
+                    ))}
+                  </div>
+                )}
               {isHitReady && isCommandImpact && playerEventData && playerEventData.rpDelta < 0 && (
                 <span className="animate-damage-float rounded bg-amber-950/90 px-1.5 font-mono text-xs text-amber-300">
                   {playerEventData.rpDelta} RP
@@ -1954,7 +2046,8 @@ export function MobileBattleView({
                           skill.sequence,
                           remainingPool,
                         );
-                        const epCost = getSequenceEpCost(skill.sequence, config);
+                        const epCost =
+                          getSequenceEpCost(skill.sequence, config) + (skill.epCost ?? 0);
                         const hasMp = skill.mpCost <= availableMp;
                         const hasEp = epCost <= availableEp;
                         const hasSlot =
@@ -2018,9 +2111,6 @@ export function MobileBattleView({
                                   {getCommandShortText(seqCmd)}
                                 </span>
                               ))}
-                            </span>
-                            <span className="font-mono text-[11px] tabular-nums">
-                              ×{formationCount}
                             </span>
                             {skill.mpCost > 0 && (
                               <span className="font-mono text-[11px] text-sky-300">
@@ -2117,7 +2207,7 @@ export function MobileBattleView({
         )}
       </section>
 
-      {/* 6. 最下方：我方狀態欄（左上角名字、右上角虛弱狀態＋HP / RP / MP / EP 狀態條） */}
+      {/* 6. 最下方：我方狀態欄（左上角名字、右上角狀態標籤＋HP / RP / MP / EP 狀態條） */}
       <section className="wood-table-panel relative shrink-0">
         <Toast
           toast={toast}
@@ -2128,10 +2218,38 @@ export function MobileBattleView({
           <span className="truncate text-sm font-medium text-amber-100 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
             {player.character.name}
           </span>
-          {isPlayerWeakened && (
-            <span className="shrink-0 rounded border border-red-400/75 bg-red-950/90 px-1.5 py-0.5 text-[11px] leading-none text-red-200 shadow-sm">
-              虛弱
-            </span>
+          {(player.mindEyeActive || isPlayerWeakened) && (
+            <div className="relative flex shrink-0 items-center gap-1">
+              {player.mindEyeActive && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowMindEyeTip((prev) => !prev)}
+                    className="cursor-pointer rounded border border-purple-400/75 bg-purple-950/90 px-1.5 py-0.5 text-[11px] leading-none text-purple-200 shadow-sm hover:border-purple-300"
+                  >
+                    ✦ 心眼
+                  </button>
+                  {showMindEyeTip && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setShowMindEyeTip(false)}
+                        aria-hidden="true"
+                      />
+                      <div className="absolute right-0 bottom-full z-50 mb-1.5 w-52 rounded-lg border border-purple-400/75 bg-slate-950/95 p-2 text-xs leading-relaxed text-slate-100 shadow-xl backdrop-blur-xs">
+                        <div className="mb-0.5 font-medium text-purple-200">✦ 心眼</div>
+                        <p className="m-0 text-slate-200">處於心眼狀態，能看清敵方所有行動。</p>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              {isPlayerWeakened && (
+                <span className="rounded border border-red-400/75 bg-red-950/90 px-1.5 py-0.5 text-[11px] leading-none text-red-200 shadow-sm">
+                  虛弱
+                </span>
+              )}
+            </div>
           )}
         </div>
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">

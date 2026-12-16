@@ -59,15 +59,14 @@ export function buildCommandClashNarrationLines(
   const a = event.fighters.playerA;
   const b = event.fighters.playerB;
 
-  const skillDamageToEnemy = sumTriggeredSkillBonusDamage(a.skillEvaluations);
-  const skillDamageToPlayer = sumTriggeredSkillBonusDamage(b.skillEvaluations);
-  const commandDamageToEnemy = Math.max(0, -b.hpDelta - skillDamageToEnemy);
-  const commandDamageToPlayer = Math.max(0, -a.hpDelta - skillDamageToPlayer);
+  const commandDamageToEnemy = b.damageTaken.finalDamage;
+  const commandDamageToPlayer = a.damageTaken.finalDamage;
 
   const isBreakHit = event.interactionType === 'defend_vs_break';
-  const formatHitSuffix = (rpZeroApplied: boolean): string => {
+  const formatHitSuffix = (rpZeroApplied: boolean, criticalHitApplied: boolean): string => {
     const tags: string[] = [];
     if (isBreakHit) tags.push('破防加成');
+    if (criticalHitApplied) tags.push('暴擊 ×1.5');
     if (rpZeroApplied) tags.push('虛弱 ×1.5');
     return tags.length > 0 ? `（${tags.join('、')}！）` : '。';
   };
@@ -77,8 +76,10 @@ export function buildCommandClashNarrationLines(
     mainLine = (
       <>
         {stepPrefix}雙方互擊！{names.playerA}
-        <CommandBadge commandType={a.commandType} /> 造成 {commandDamageToEnemy} 傷，{names.playerB}
-        <CommandBadge commandType={b.commandType} /> 造成 {commandDamageToPlayer} 傷。
+        <CommandBadge commandType={a.commandType} /> 造成 {commandDamageToEnemy} 傷
+        {b.damageTaken.criticalHitApplied ? '（暴擊）' : ''}，{names.playerB}
+        <CommandBadge commandType={b.commandType} /> 造成 {commandDamageToPlayer} 傷
+        {a.damageTaken.criticalHitApplied ? '（暴擊）' : ''}。
       </>
     );
   } else if (commandDamageToEnemy > 0) {
@@ -89,7 +90,7 @@ export function buildCommandClashNarrationLines(
         <CommandBadge commandType={a.commandType} /> 擊中 {names.playerB}
         <CommandBadge commandType={b.commandType} />
         ，造成 {commandDamageToEnemy} 傷害
-        {formatHitSuffix(b.damageTaken.rpZeroMultiplierApplied)}
+        {formatHitSuffix(b.damageTaken.rpZeroMultiplierApplied, b.damageTaken.criticalHitApplied)}
       </>
     );
   } else if (commandDamageToPlayer > 0) {
@@ -100,7 +101,7 @@ export function buildCommandClashNarrationLines(
         <CommandBadge commandType={b.commandType} /> 擊中 {names.playerA}
         <CommandBadge commandType={a.commandType} />
         ，造成 {commandDamageToPlayer} 傷害
-        {formatHitSuffix(a.damageTaken.rpZeroMultiplierApplied)}
+        {formatHitSuffix(a.damageTaken.rpZeroMultiplierApplied, a.damageTaken.criticalHitApplied)}
       </>
     );
   } else if (a.commandType === 'D' && a.commandSucceeded) {
@@ -136,6 +137,43 @@ export function buildCommandClashNarrationLines(
   const resourceLines: ReactNode[] =
     resourceParts.length > 0 ? [`資源變動：${resourceParts.join('｜')}`] : [];
 
+  const triggeredSupportLines: ReactNode[] = [
+    ...a.skillEvaluations
+      .filter((s) => s.triggered)
+      .flatMap((s) =>
+        s.appliedEffects.flatMap((ef) => {
+          if (ef.type === 'restore_hp')
+            return [`✦ ${names.playerA} 發動【${s.skillName}】，HP +${ef.amount}！`];
+          if (ef.type === 'restore_rp')
+            return [`✦ ${names.playerA} 發動【${s.skillName}】，RP +${ef.amount}！`];
+          if (ef.type === 'restore_ep')
+            return [`✦ ${names.playerA} 發動【${s.skillName}】，EP +${ef.amount}！`];
+          if (ef.type === 'restore_mp')
+            return [`✦ ${names.playerA} 發動【${s.skillName}】，MP +${ef.amount}！`];
+          if (ef.type === 'grant_mind_eye')
+            return [`✦ ${names.playerA} 發動【${s.skillName}】，進入心眼狀態！`];
+          return [];
+        }),
+      ),
+    ...b.skillEvaluations
+      .filter((s) => s.triggered)
+      .flatMap((s) =>
+        s.appliedEffects.flatMap((ef) => {
+          if (ef.type === 'restore_hp')
+            return [`✦ ${names.playerB} 發動【${s.skillName}】，HP +${ef.amount}！`];
+          if (ef.type === 'restore_rp')
+            return [`✦ ${names.playerB} 發動【${s.skillName}】，RP +${ef.amount}！`];
+          if (ef.type === 'restore_ep')
+            return [`✦ ${names.playerB} 發動【${s.skillName}】，EP +${ef.amount}！`];
+          if (ef.type === 'restore_mp')
+            return [`✦ ${names.playerB} 發動【${s.skillName}】，MP +${ef.amount}！`];
+          if (ef.type === 'grant_mind_eye')
+            return [`✦ ${names.playerB} 發動【${s.skillName}】，進入心眼狀態！`];
+          return [];
+        }),
+      ),
+  ];
+
   const interruptedLines: ReactNode[] = [
     ...a.skillEvaluations
       .filter((s) => !s.triggered)
@@ -145,5 +183,5 @@ export function buildCommandClashNarrationLines(
       .map((s) => `⚠ ${names.playerB} 的【${s.skillName}】被打斷！`),
   ];
 
-  return [mainLine, ...resourceLines, ...interruptedLines];
+  return [mainLine, ...resourceLines, ...triggeredSupportLines, ...interruptedLines];
 }

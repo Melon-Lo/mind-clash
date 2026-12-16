@@ -150,7 +150,9 @@ export function generateEnemyStrategyPlan(
     if (skill.mpCost > availableMp) {
       continue;
     }
-    const skillEp = skill.sequence.reduce((sum, cmd) => sum + config.ep.commandCost[cmd], 0);
+    const skillEp =
+      skill.sequence.reduce((sum, cmd) => sum + config.ep.commandCost[cmd], 0) +
+      (skill.epCost ?? 0);
     if (skillEp > availableEp) {
       continue;
     }
@@ -210,16 +212,19 @@ export function buildEnemyIntelView(
   enemyPlan: EnemyRoundPlan,
   insight: number,
   config: BattleConfig,
+  mindEyeActive = false,
 ): EnemyIntelView {
   const clampedInsight = Math.min(10, Math.max(0, Math.round(insight)));
   const revealRatio = clampedInsight / 10;
   const totalSlots = enemyPlan.planInput.commands.length;
 
-  // 1. 指令選擇：依猜招能力比例（10%–100%）揭露對應數量的槽位
-  const revealedSlotCount = Math.min(totalSlots, Math.round(totalSlots * revealRatio));
+  // 1. 指令選擇：依猜招能力比例（0%–100%）揭露對應數量的槽位；心眼狀態下看清全部行動
+  const revealedSlotCount = mindEyeActive
+    ? totalSlots
+    : Math.min(totalSlots, Math.round(totalSlots * revealRatio));
   const revealedSlotSet = new Set(enemyPlan.slotRevealOrder.slice(0, revealedSlotCount));
   const slots = enemyPlan.planInput.commands.map((cmd, idx) =>
-    revealedSlotSet.has(idx) ? cmd : null,
+    mindEyeActive || revealedSlotSet.has(idx) ? cmd : null,
   );
 
   // 2. 擁有的指令：依揭露比例分為「完整（指令+數量）」、「僅知指令」、「完全未知」

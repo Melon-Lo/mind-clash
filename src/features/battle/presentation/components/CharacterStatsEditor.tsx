@@ -31,6 +31,14 @@ function parseInsightLevel(raw: string): number {
   return Math.min(10, Math.floor(parsed));
 }
 
+function parseCritRate(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return 0;
+  }
+  return Math.min(100, parsed);
+}
+
 const RESOURCE_PAIR_FIELDS = [
   { label: 'HP', maxKey: 'hp', initialKey: 'initialHp' },
   { label: 'MP', maxKey: 'mp', initialKey: 'initialMp' },
@@ -184,6 +192,27 @@ export function CharacterStatsEditor({
             />
           </label>
         )}
+        <label className={FIELD_LABEL_CLASS}>
+          暴擊率 (%)
+          <input
+            type="number"
+            className={FIELD_INPUT_CLASS}
+            min={0}
+            max={100}
+            step={1}
+            value={stats.critRate ?? 0}
+            disabled={disabled}
+            onChange={(e) =>
+              onChange(side, {
+                ...character,
+                stats: {
+                  ...stats,
+                  critRate: parseCritRate(e.target.value),
+                },
+              })
+            }
+          />
+        </label>
         <label className={FIELD_LABEL_CLASS}>
           通用攻擊力
           <input
